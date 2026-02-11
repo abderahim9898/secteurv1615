@@ -209,7 +209,13 @@ export default function Workers() {
   const [bulkDepartureDates, setBulkDepartureDates] = useState<{[workerId: string]: {date: string, reason: string}}>({});
   const [loading, setLoading] = useState(false);
   const [isExternalLoading, setIsExternalLoading] = useState(false);
-  const [externalFields, setExternalFields] = useState<{nom?: boolean, matricule?: boolean}>({});
+  const [externalFields, setExternalFields] = useState<{
+    nom?: boolean,
+    matricule?: boolean,
+    telephone?: boolean,
+    sexe?: boolean,
+    age?: boolean
+  }>({});
   const [error, setError] = useState('');
   const [autoFilledWorker, setAutoFilledWorker] = useState<string>(''); // Name of auto-filled worker
   const [cleanupLoading, setCleanupLoading] = useState(false);
@@ -916,19 +922,39 @@ export default function Workers() {
       // The user specified: Column A (code), Column C (name), Column D (CIN)
       if (data) {
         // Robust mapping for various possible JSON structures from Google Apps Script
-        const retrievedName = data.name || data.nom || data.C || data.columnC || data['Column C'] || data['column_c'] || data.Name;
-        const retrievedCode = data.code || data.matricule || data.A || data.columnA || data['Column A'] || data['column_a'] || data.Code;
+        // Based on the specific headers: CODIGO, MATRICULA, NOMBRE, NIF, SEXO, EDAD, TELEFONO
+        const retrievedName = data.NOMBRE || data.name || data.nom || data.C || data.columnC || data['Column C'] || data['column_c'] || data.Name;
+        const retrievedCode = data.CODIGO || data.code || data.matricule || data.A || data.columnA || data['Column A'] || data['column_a'] || data.Code;
+        const retrievedPhone = data.TELEFONO || data.telephone || data.phone || data.G || data.columnG || data['Column G'];
+        const retrievedGender = data.SEXO || data.sexe || data.gender || data.E || data.columnE;
+        const retrievedAge = data.EDAD || data.age || data.F || data.columnF;
 
         if (retrievedName) {
+          // Process gender: H -> homme, M/F -> femme
+          let mappedGender: 'homme' | 'femme' = 'homme';
+          if (retrievedGender) {
+            const g = String(retrievedGender).toUpperCase();
+            if (g === 'M' || g === 'F' || g === 'FEMME' || g === 'MUJER') {
+              mappedGender = 'femme';
+            }
+          }
+
           setFormData(prev => ({
             ...prev,
             nom: retrievedName,
-            matricule: retrievedCode ? String(retrievedCode) : prev.matricule
+            matricule: retrievedCode ? String(retrievedCode) : prev.matricule,
+            telephone: retrievedPhone ? String(retrievedPhone) : prev.telephone,
+            sexe: mappedGender,
+            age: retrievedAge ? parseInt(String(retrievedAge)) : prev.age,
+            yearOfBirth: retrievedAge ? new Date().getFullYear() - parseInt(String(retrievedAge)) : prev.yearOfBirth
           }));
           setAutoFilledWorker(`${retrievedName} (Base externe)`);
           setExternalFields({
             nom: true,
-            matricule: !!retrievedCode
+            matricule: !!retrievedCode,
+            telephone: !!retrievedPhone,
+            sexe: !!retrievedGender,
+            age: !!retrievedAge
           });
 
           toast({
@@ -3770,17 +3796,37 @@ export default function Workers() {
                   )}
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="telephone">Téléphone</Label>
+                  <Label htmlFor="telephone" className="flex items-center justify-between">
+                    Téléphone
+                    {externalFields.telephone && (
+                      <span className="flex items-center text-xs text-green-600">
+                        <Check className="mr-1 h-3 w-3" />
+                        Récupéré
+                      </span>
+                    )}
+                  </Label>
                   <Input
                     id="telephone"
                     value={formData.telephone || ''}
-                    onChange={(e) => setFormData(prev => ({ ...prev, telephone: e.target.value }))}
+                    onChange={(e) => {
+                      setFormData(prev => ({ ...prev, telephone: e.target.value }));
+                      if (externalFields.telephone) setExternalFields(prev => ({ ...prev, telephone: false }));
+                    }}
                     placeholder="Ex: 0612345678"
+                    className={externalFields.telephone ? 'border-green-200 bg-green-50/30' : ''}
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label>Sexe</Label>
+                    <Label className="flex items-center justify-between">
+                      Sexe
+                      {externalFields.sexe && (
+                        <span className="flex items-center text-xs text-green-600">
+                          <Check className="mr-1 h-3 w-3" />
+                          Récupéré
+                        </span>
+                      )}
+                    </Label>
                     <Select
                       value={formData.sexe}
                       onValueChange={(value: 'homme' | 'femme') => {
@@ -3791,9 +3837,10 @@ export default function Workers() {
                           chambre: '', // Clear chamber when gender changes
                           secteur: ''  // Clear secteur when gender changes
                         }));
+                        if (externalFields.sexe) setExternalFields(prev => ({ ...prev, sexe: false }));
                       }}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger className={externalFields.sexe ? 'border-green-200 bg-green-50/30' : ''}>
                         <SelectValue placeholder="Sélectionner" />
                       </SelectTrigger>
                       <SelectContent>
