@@ -915,6 +915,20 @@ export default function Workers() {
     setIsExternalLoading(true);
     setExternalFields({});
     try {
+      // Helper function to handle Google Sheets date format (timezone shifts)
+      const parseExternalDate = (dateVal: any) => {
+        if (!dateVal) return null;
+        const date = new Date(dateVal);
+        if (isNaN(date.getTime())) return null;
+
+        // Use local date methods to correctly interpret the intended day
+        // (e.g., 2025-11-30T23:00Z becomes 2025-12-01 in local time)
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+      };
+
       // Google Script URL provided by user
       const scriptUrl = 'https://script.google.com/macros/s/AKfycbxK1LlG3Z-5shrSPKSp_028RwB62Qocpu7LCCirOsRuZV8TcflTIP8wZitNFnRCTEclBA/exec';
 
@@ -982,8 +996,8 @@ export default function Workers() {
           sexe: mappedGender,
           age: retrievedAge ? parseInt(String(retrievedAge)) : prev.age,
           yearOfBirth: retrievedAge ? new Date().getFullYear() - parseInt(String(retrievedAge)) : prev.yearOfBirth,
-          dateNaissance: retrievedDOB ? String(retrievedDOB).split('T')[0] : prev.dateNaissance,
-          dateEntree: retrievedEntryDate ? String(retrievedEntryDate).split('T')[0] : prev.dateEntree
+          dateNaissance: retrievedDOB ? parseExternalDate(retrievedDOB) || prev.dateNaissance : prev.dateNaissance,
+          dateEntree: retrievedEntryDate ? parseExternalDate(retrievedEntryDate) || prev.dateEntree : prev.dateEntree
         }));
         setAutoFilledWorker(`${retrievedName} (Base externe)`);
         setExternalFields({
