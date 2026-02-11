@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { where, orderBy, limit, QueryConstraint } from 'firebase/firestore';
 import { useAuth } from './AuthContext';
+import { InAppNotification } from './NotificationContext';
 import { useHybridFirestore, useRealtimeFirestore, FETCH_STRATEGIES } from '@/hooks/useHybridFirestore';
 import { Worker, Ferme, Room } from '@shared/types';
 
@@ -42,7 +43,7 @@ interface DataContextType {
 
   // Notifications - real-time only
   notifications: {
-    data: Notification[];
+    data: InAppNotification[];
     loading: boolean;
     error: string | null;
     unreadCount: number;
@@ -143,7 +144,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children }) => {
   });
 
   // Real-time notifications (critical data)
-  const notifications = useRealtimeFirestore<Notification>('notifications', getNotificationConstraints());
+  const notifications = useRealtimeFirestore<InAppNotification>('notifications', getNotificationConstraints());
 
   // Real-time listeners for new data only (last 24 hours)
   const newWorkers = useRealtimeFirestore<Worker>('workers', [

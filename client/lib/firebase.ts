@@ -42,8 +42,7 @@ export const db = initializeFirestore(app, {
     cacheSizeBytes: CACHE_SIZE_UNLIMITED,
     tabManager: persistentMultipleTabManager()
   }),
-  experimentalAutoDetectLongPolling: true,
-  useFetchStreams: false
+  experimentalAutoDetectLongPolling: true
 });
 
 // Test Firebase connectivity with retry logic

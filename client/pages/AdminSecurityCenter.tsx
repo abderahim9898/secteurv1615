@@ -259,7 +259,7 @@ export default function AdminSecurityCenter() {
       // Get farm admin
       const usersSnapshot = await getDocs(collection(db, 'users'));
       const farmAdmin = usersSnapshot.docs
-        .map(doc => ({ id: doc.id, ...doc.data() }))
+        .map(doc => ({ id: doc.id, ...doc.data() } as any))
         .find(userData =>
           userData.role === 'admin' &&
           userData.fermeId === fermeId

@@ -124,12 +124,6 @@ const SelectContent = React.forwardRef<
       onTouchStartCapture={() => {
         setSelectPointerDownTime(Date.now());
       }}
-      onOpenAutoFocus={() => {
-        setSelectPointerDownTime(0);
-      }}
-      onCloseAutoFocus={() => {
-        setSelectPointerDownTime(0);
-      }}
       style={{ maxHeight: 'min(calc(100vh - 10vh), var(--radix-select-content-available-height))', scrollBehavior: 'smooth' } as React.CSSProperties}
       {...props}
     >
