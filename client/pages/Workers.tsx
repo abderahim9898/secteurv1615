@@ -133,7 +133,8 @@ import {
   ChevronRight,
   CheckSquare,
   Send,
-  MoreVertical
+  MoreVertical,
+  Loader2
 } from 'lucide-react';
 import { Worker, Ferme, Room, User, StockItem, AllocatedItem, WorkerTransfer } from '@shared/types';
 import * as XLSX from 'xlsx';
@@ -207,6 +208,7 @@ export default function Workers() {
   const [isBulkDepartureDateDialogOpen, setIsBulkDepartureDateDialogOpen] = useState(false) ;
   const [bulkDepartureDates, setBulkDepartureDates] = useState<{[workerId: string]: {date: string, reason: string}}>({});
   const [loading, setLoading] = useState(false);
+  const [isExternalLoading, setIsExternalLoading] = useState(false);
   const [error, setError] = useState('');
   const [autoFilledWorker, setAutoFilledWorker] = useState<string>(''); // Name of auto-filled worker
   const [cleanupLoading, setCleanupLoading] = useState(false);
@@ -898,6 +900,44 @@ export default function Workers() {
   // Enhanced CIN lookup with comprehensive worker information
   const [foundWorkerInfo, setFoundWorkerInfo] = useState<any>(null);
 
+  const searchExternalWorker = async (cin: string) => {
+    if (!cin || cin.length < 6) return;
+
+    setIsExternalLoading(true);
+    try {
+      // Google Script URL provided by user
+      const scriptUrl = 'https://script.google.com/macros/s/AKfycbxK1LlG3Z-5shrSPKSp_028RwB62Qocpu7LCCirOsRuZV8TcflTIP8wZitNFnRCTEclBA/exec';
+
+      const response = await fetch(`${scriptUrl}?cin=${encodeURIComponent(cin)}`);
+      const data = await response.json();
+
+      // The user specified: Column A (code), Column C (name), Column D (CIN)
+      // Google Scripts often return objects with column names or headers
+      if (data) {
+        const retrievedName = data.name || data.nom || data.C || data.columnC;
+        const retrievedCode = data.code || data.matricule || data.A || data.columnA;
+
+        if (retrievedName) {
+          setFormData(prev => ({
+            ...prev,
+            nom: retrievedName,
+            matricule: retrievedCode ? String(retrievedCode) : prev.matricule
+          }));
+          setAutoFilledWorker(`${retrievedName} (Base externe)`);
+
+          toast({
+            title: "Données récupérées",
+            description: `Informations de ${retrievedName} importées depuis la base externe.`,
+          });
+        }
+      }
+    } catch (err) {
+      console.error('External lookup error:', err);
+    } finally {
+      setIsExternalLoading(false);
+    }
+  };
+
   const handleCinChange = (cin: string) => {
     // Update CIN in form
     setFormData(prev => ({ ...prev, cin }));
@@ -961,6 +1001,9 @@ export default function Workers() {
             setAutoFilledWorker(`${existingWorker.nom} (transfert depuis ${workerFarm?.nom})`);
           }
         }
+      } else {
+        // Not found locally, search externally
+        searchExternalWorker(cin);
       }
     }
   };
@@ -3610,7 +3653,15 @@ export default function Workers() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="cin">CIN</Label>
+                  <Label htmlFor="cin" className="flex items-center justify-between">
+                    CIN
+                    {isExternalLoading && (
+                      <span className="flex items-center text-xs text-blue-600 animate-pulse">
+                        <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                        Recherche...
+                      </span>
+                    )}
+                  </Label>
                   <Input
                     id="cin"
                     value={formData.cin || ''}
@@ -3677,11 +3728,13 @@ export default function Workers() {
                     <div className="mt-2 p-2 bg-green-50 border border-green-200 rounded-md">
                       <div className="flex items-center text-sm text-green-700">
                         <Check className="mr-1 h-4 w-4" />
-                        <span>Données auto-remplies pour: <strong>{autoFilledWorker}</strong></span>
+                        <span>Données récupérées pour: <strong>{autoFilledWorker}</strong></span>
                       </div>
-                      <p className="text-xs text-green-600 mt-1">
-                        Ouvrier inactif détecté - prêt pour réactivation
-                      </p>
+                      {!autoFilledWorker.includes('Base externe') && (
+                        <p className="text-xs text-green-600 mt-1">
+                          Ouvrier inactif détecté - prêt pour réactivation
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
