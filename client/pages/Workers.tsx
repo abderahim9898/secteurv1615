@@ -209,6 +209,7 @@ export default function Workers() {
   const [bulkDepartureDates, setBulkDepartureDates] = useState<{[workerId: string]: {date: string, reason: string}}>({});
   const [loading, setLoading] = useState(false);
   const [isExternalLoading, setIsExternalLoading] = useState(false);
+  const [externalFields, setExternalFields] = useState<{nom?: boolean, matricule?: boolean}>({});
   const [error, setError] = useState('');
   const [autoFilledWorker, setAutoFilledWorker] = useState<string>(''); // Name of auto-filled worker
   const [cleanupLoading, setCleanupLoading] = useState(false);
@@ -904,6 +905,7 @@ export default function Workers() {
     if (!cin || cin.length < 6) return;
 
     setIsExternalLoading(true);
+    setExternalFields({});
     try {
       // Google Script URL provided by user
       const scriptUrl = 'https://script.google.com/macros/s/AKfycbxK1LlG3Z-5shrSPKSp_028RwB62Qocpu7LCCirOsRuZV8TcflTIP8wZitNFnRCTEclBA/exec';
@@ -912,10 +914,10 @@ export default function Workers() {
       const data = await response.json();
 
       // The user specified: Column A (code), Column C (name), Column D (CIN)
-      // Google Scripts often return objects with column names or headers
       if (data) {
-        const retrievedName = data.name || data.nom || data.C || data.columnC;
-        const retrievedCode = data.code || data.matricule || data.A || data.columnA;
+        // Robust mapping for various possible JSON structures from Google Apps Script
+        const retrievedName = data.name || data.nom || data.C || data.columnC || data['Column C'] || data['column_c'] || data.Name;
+        const retrievedCode = data.code || data.matricule || data.A || data.columnA || data['Column A'] || data['column_a'] || data.Code;
 
         if (retrievedName) {
           setFormData(prev => ({
@@ -924,6 +926,10 @@ export default function Workers() {
             matricule: retrievedCode ? String(retrievedCode) : prev.matricule
           }));
           setAutoFilledWorker(`${retrievedName} (Base externe)`);
+          setExternalFields({
+            nom: true,
+            matricule: !!retrievedCode
+          });
 
           toast({
             title: "Données récupérées",
@@ -946,6 +952,7 @@ export default function Workers() {
     setError('');
     setAutoFilledWorker('');
     setFoundWorkerInfo(null);
+    setExternalFields({});
 
     // Only search if we're adding a new worker (not editing) and CIN is at least 6 characters
     if (!editingWorker && cin.length >= 6) {
@@ -3634,22 +3641,46 @@ export default function Workers() {
 
               <form onSubmit={handleSubmit} className="space-y-8 px-6 pb-2.5">
                 <div className="space-y-2">
-                  <Label htmlFor="matricule">Matricule</Label>
+                  <Label htmlFor="matricule" className="flex items-center justify-between">
+                    Matricule
+                    {externalFields.matricule && (
+                      <span className="flex items-center text-xs text-green-600">
+                        <Check className="mr-1 h-3 w-3" />
+                        Récupéré
+                      </span>
+                    )}
+                  </Label>
                   <Input
                     id="matricule"
                     value={formData.matricule || ''}
-                    onChange={(e) => setFormData(prev => ({ ...prev, matricule: e.target.value }))}
+                    onChange={(e) => {
+                      setFormData(prev => ({ ...prev, matricule: e.target.value }));
+                      if (externalFields.matricule) setExternalFields(prev => ({ ...prev, matricule: false }));
+                    }}
                     placeholder="Ex: 64045"
+                    className={externalFields.matricule ? 'border-green-200 bg-green-50/30' : ''}
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="nom">Nom complet</Label>
+                  <Label htmlFor="nom" className="flex items-center justify-between">
+                    Nom complet
+                    {externalFields.nom && (
+                      <span className="flex items-center text-xs text-green-600">
+                        <Check className="mr-1 h-3 w-3" />
+                        Récupéré
+                      </span>
+                    )}
+                  </Label>
                   <Input
                     id="nom"
                     value={formData.nom || ''}
-                    onChange={(e) => setFormData(prev => ({ ...prev, nom: e.target.value }))}
+                    onChange={(e) => {
+                      setFormData(prev => ({ ...prev, nom: e.target.value }));
+                      if (externalFields.nom) setExternalFields(prev => ({ ...prev, nom: false }));
+                    }}
                     placeholder="Ex: Ahmed Alami"
                     required
+                    className={externalFields.nom ? 'border-green-200 bg-green-50/30' : ''}
                   />
                 </div>
                 <div className="space-y-2">
