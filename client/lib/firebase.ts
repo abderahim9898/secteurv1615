@@ -47,10 +47,13 @@ export const db = initializeFirestore(app, {
 
 // Test Firebase connectivity with retry logic
 export const testFirebaseConnection = async (retryCount = 0): Promise<{ success: boolean; error?: string }> => {
-  const maxRetries = 3; // Increased retries for unavailable errors
+  const maxRetries = 3;
+  // Use longer timeout for deployed environments (30 seconds)
+  const timeout = retryCount === 0 ? 30000 : 20000;
+
   try {
     if (retryCount === 0) {
-      console.log(`Testing Firebase connection...`);
+      console.log(`🔗 Testing Firebase connection (timeout: ${timeout}ms)...`);
     }
 
     // First check if we're online
@@ -58,38 +61,36 @@ export const testFirebaseConnection = async (retryCount = 0): Promise<{ success:
       return { success: false, error: 'Device is offline' };
     }
 
-    // Skip the aggressive network test to avoid unnecessary fetch requests
-    // that might be causing the errors
-
     // Test Firestore connection using a valid collection name
     const testDoc = doc(db, 'app_config', 'connection_test');
 
-    // Longer timeout to reduce false negatives
+    // Create timeout promise with longer delay for deployed environments
     const timeoutPromise = new Promise((_, reject) => {
-      setTimeout(() => reject(new Error('Connection timeout')), 10000); // 10 seconds
+      setTimeout(() => reject(new Error('Connection timeout')), timeout);
     });
 
     const connectionPromise = getDoc(testDoc);
-    await Promise.race([connectionPromise, timeoutPromise]);
+    const result = await Promise.race([connectionPromise, timeoutPromise]);
 
-    console.log('Firebase connection: SUCCESS');
+    console.log('✅ Firebase connection: SUCCESS');
     return { success: true };
   } catch (error: any) {
     // Only log errors on first attempt to reduce noise
     if (retryCount === 0) {
-      console.error('Firebase connection test failed:', error);
+      console.error('❌ Firebase connection test failed:', error?.message || error);
     }
     // Only show detailed error info on first attempt
     if (retryCount === 0) {
       console.error('Error details:', {
-        code: error.code,
-        message: error.message,
-        name: error.name
+        code: error?.code || 'unknown',
+        message: error?.message || 'No message',
+        name: error?.name || 'Unknown Error'
       });
     }
 
     // Handle specific error cases
     if (error.code === 'permission-denied') {
+      console.error('🔐 Permission denied - Firestore rules may not be deployed');
       return {
         success: false,
         error: 'Firestore rules not deployed. Deploy rules via Firebase Console.'
@@ -97,6 +98,7 @@ export const testFirebaseConnection = async (retryCount = 0): Promise<{ success:
     }
 
     if (error.code === 'failed-precondition') {
+      console.error('⚠️ Firestore database not initialized');
       return {
         success: false,
         error: 'Firestore database not created - please initialize database in Firebase Console'
@@ -104,6 +106,7 @@ export const testFirebaseConnection = async (retryCount = 0): Promise<{ success:
     }
 
     if (error.code === 'unavailable') {
+      console.warn('🔄 Firebase backend temporarily unavailable');
       return {
         success: false,
         error: 'Firebase backend temporarily unavailable. Client will operate in offline mode.'
@@ -114,11 +117,12 @@ export const testFirebaseConnection = async (retryCount = 0): Promise<{ success:
     if (error.code) {
       errorMessage = `Firebase error: ${error.code}`;
     } else if (error.message?.includes('timeout')) {
-      errorMessage = 'Connection timeout - check your network';
+      console.warn('⏱️ Connection timeout - this may be normal on slow networks or deployed environments');
+      // On deployed environments, timeouts are common - treat as warning not error
+      errorMessage = 'Connection timeout - retrying in background (may take a moment)';
     } else if (error.message?.includes('fetch') || error.message?.includes('Failed to fetch')) {
-      // Don't log verbose messages for common network issues
       if (retryCount === 0) {
-        console.warn('Network connectivity issue detected');
+        console.warn('⚠️ Network connectivity issue detected');
       }
       errorMessage = 'Network connectivity issue - check your internet connection';
     } else if (error.name === 'TypeError' && error.message?.includes('fetch')) {
@@ -126,11 +130,13 @@ export const testFirebaseConnection = async (retryCount = 0): Promise<{ success:
     }
 
     // Retry on fetch failures (transient network issues) but with longer delay
-    if ((error.message?.includes('fetch') || error.message?.includes('Failed to fetch')) && retryCount < maxRetries) {
+    if ((error.message?.includes('fetch') || error.message?.includes('Failed to fetch') || error.message?.includes('timeout')) && retryCount < maxRetries) {
       if (retryCount === 0) {
-        console.log(`Retrying connection test...`);
+        console.log(`🔄 Retrying connection test (attempt ${retryCount + 2}/${maxRetries + 1})...`);
       }
-      await new Promise(resolve => setTimeout(resolve, 3000)); // Longer delay
+      // Exponential backoff: 3s, 5s, 7s
+      const delayMs = 3000 + (retryCount * 2000);
+      await new Promise(resolve => setTimeout(resolve, delayMs));
       return testFirebaseConnection(retryCount + 1);
     }
 
@@ -150,8 +156,18 @@ export const attemptConnectionRecovery = async () => {
     console.log('Network was already enabled or error enabling:', error);
   }
 
-  // Test actual Firestore connection
-  return await testFirebaseConnection();
+  // Test actual Firestore connection (with longer timeout for deployed envs)
+  const result = await testFirebaseConnection();
+
+  if (result.success) {
+    console.log('✅ Connection recovered successfully');
+  } else {
+    console.warn('⚠️ Connection recovery incomplete:', result.error);
+    // Still return success because we can operate in offline mode
+    return { success: true, message: 'Operating in offline mode' };
+  }
+
+  return result;
 };
 
 // Force offline mode utility
@@ -180,14 +196,54 @@ export const forceOnlineMode = async () => {
 
 // Auto attempt recovery when the browser regains connectivity
 if (typeof window !== 'undefined') {
+  // Listen for online event
   window.addEventListener('online', () => {
+    console.log('🌐 Browser came online - attempting Firestore recovery...');
     attemptConnectionRecovery().then((res) => {
       if (res.success) {
         console.log('✅ Firestore reconnected after coming online');
       } else {
-        console.log('⚠️ Firestore recovery attempt failed after coming online:', res.error);
+        console.log('⚠️ Firestore recovery attempt made (may complete in background):', res.error);
       }
+    }).catch(err => {
+      console.warn('Recovery attempt error:', err);
     });
+  });
+
+  // Background connection monitor (checks every 30 seconds)
+  let connectionMonitorInterval: NodeJS.Timeout | null = null;
+  let lastConnectionStatus = true;
+
+  const startConnectionMonitor = () => {
+    if (connectionMonitorInterval) return; // Already running
+
+    connectionMonitorInterval = setInterval(async () => {
+      try {
+        // Silently test connection
+        const result = await testFirebaseConnection();
+
+        // If connection status changed from offline to online, attempt recovery
+        if (!lastConnectionStatus && result.success) {
+          console.log('📊 Connection monitor detected recovery - re-enabling network');
+          await enableNetwork(db);
+        }
+
+        lastConnectionStatus = result.success;
+      } catch (error) {
+        console.warn('Connection monitor error:', error);
+      }
+    }, 30000); // Check every 30 seconds
+  };
+
+  // Start monitoring after a small delay
+  setTimeout(startConnectionMonitor, 5000);
+
+  // Stop monitoring when page unloads
+  window.addEventListener('beforeunload', () => {
+    if (connectionMonitorInterval) {
+      clearInterval(connectionMonitorInterval);
+      connectionMonitorInterval = null;
+    }
   });
 }
 

@@ -42,24 +42,52 @@ export const LoginForm = () => {
   useEffect(() => {
     const initializeFirebaseChecks = async () => {
       try {
-        // Test Firebase connection
-        console.log('Testing Firebase connection on login page load...');
-        const connectionTest = await testFirebaseConnection();
+        // Test Firebase connection (with timeout handling)
+        console.log('🔗 Testing Firebase connection on login page load...');
+
+        // Don't block login form - timeout is acceptable, user can try to login anyway
+        let connectionTest = await testFirebaseConnection();
         setFirebaseStatus(connectionTest.success ? 'connected' : 'disconnected');
 
         if (connectionTest.success) {
-          // Only check super admin if connection is working
-          const usersRef = collection(db, 'users');
-          const snapshot = await getDocs(usersRef);
-          const users = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-          const hasSuperAdmin = users.some(user => (user as any).role === 'superadmin');
-          setSuperAdminExists(hasSuperAdmin);
+          try {
+            // Only check super admin if connection is working
+            const usersRef = collection(db, 'users');
+            // Add a timeout for this operation too
+            const timeoutPromise = new Promise((_, reject) =>
+              setTimeout(() => reject(new Error('Super admin check timeout')), 5000)
+            );
+            const docPromise = getDocs(usersRef);
+            const snapshot = await Promise.race([docPromise, timeoutPromise]) as any;
+
+            const users = snapshot.docs.map((doc: any) => ({ id: doc.id, ...doc.data() }));
+            const hasSuperAdmin = users.some((user: any) => user.role === 'superadmin');
+            setSuperAdminExists(hasSuperAdmin);
+            console.log(`👤 Super admin check: ${hasSuperAdmin ? 'exists' : 'not found'}`);
+          } catch (superAdminError) {
+            console.warn('⚠️ Super admin check failed (but connection may still work):', superAdminError);
+            // Don't set super admin to null - just leave it as unknown
+            // User can still attempt login
+          }
         } else {
-          console.error('Firebase connection failed:', connectionTest.error);
+          console.warn('⚠️ Firebase connection test indicates offline - will retry in background');
           setSuperAdminExists(null);
+
+          // For timeout errors, still allow user to try logging in
+          if (connectionTest.error?.includes('timeout')) {
+            console.log('💡 Timeout detected - retrying connection in background...');
+            setFirebaseStatus('connecting');
+
+            // Retry in background without blocking UI
+            setTimeout(() => {
+              testFirebaseConnection().then(result => {
+                setFirebaseStatus(result.success ? 'connected' : 'disconnected');
+              });
+            }, 5000);
+          }
         }
       } catch (error) {
-        console.error('Error initializing Firebase checks:', error);
+        console.error('❌ Error initializing Firebase checks:', error);
         setFirebaseStatus('disconnected');
         setSuperAdminExists(null);
       }
