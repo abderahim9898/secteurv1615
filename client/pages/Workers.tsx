@@ -133,7 +133,8 @@ import {
   ChevronRight,
   CheckSquare,
   Send,
-  MoreVertical
+  MoreVertical,
+  Loader2
 } from 'lucide-react';
 import { Worker, Ferme, Room, User, StockItem, AllocatedItem, WorkerTransfer } from '@shared/types';
 import * as XLSX from 'xlsx';
@@ -207,6 +208,16 @@ export default function Workers() {
   const [isBulkDepartureDateDialogOpen, setIsBulkDepartureDateDialogOpen] = useState(false) ;
   const [bulkDepartureDates, setBulkDepartureDates] = useState<{[workerId: string]: {date: string, reason: string}}>({});
   const [loading, setLoading] = useState(false);
+  const [isExternalLoading, setIsExternalLoading] = useState(false);
+  const [externalFields, setExternalFields] = useState<{
+    nom?: boolean,
+    matricule?: boolean,
+    telephone?: boolean,
+    sexe?: boolean,
+    age?: boolean,
+    dateNaissance?: boolean,
+    dateEntree?: boolean
+  }>({});
   const [error, setError] = useState('');
   const [autoFilledWorker, setAutoFilledWorker] = useState<string>(''); // Name of auto-filled worker
   const [cleanupLoading, setCleanupLoading] = useState(false);
@@ -644,7 +655,7 @@ export default function Workers() {
     }
 
     return true;
-  });
+  }).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
 
   // Pagination calculations
   const totalItems = filteredWorkers.length;
@@ -898,14 +909,145 @@ export default function Workers() {
   // Enhanced CIN lookup with comprehensive worker information
   const [foundWorkerInfo, setFoundWorkerInfo] = useState<any>(null);
 
+  const searchExternalWorker = async (cin: string) => {
+    if (!cin || cin.length < 6) return;
+
+    setIsExternalLoading(true);
+    setExternalFields({});
+    try {
+      // Helper function to handle Google Sheets date format (timezone shifts)
+      const parseExternalDate = (dateVal: any) => {
+        if (!dateVal) return null;
+        const date = new Date(dateVal);
+        if (isNaN(date.getTime())) return null;
+
+        // Use local date methods to correctly interpret the intended day
+        // (e.g., 2025-11-30T23:00Z becomes 2025-12-01 in local time)
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+      };
+
+      // Google Script URL provided by user
+      const scriptUrl = 'https://script.google.com/macros/s/AKfycbxK1LlG3Z-5shrSPKSp_028RwB62Qocpu7LCCirOsRuZV8TcflTIP8wZitNFnRCTEclBA/exec';
+
+      const response = await fetch(`${scriptUrl}?cin=${encodeURIComponent(cin)}`);
+      const rawData = await response.json();
+
+      let retrievedName, retrievedCode, retrievedPhone, retrievedGender, retrievedAge, retrievedDOB, retrievedEntryDate;
+
+      // Check if data is a 2D array (list of lists) or a single object
+      if (Array.isArray(rawData) && rawData.length > 0 && Array.isArray(rawData[0])) {
+        // Handle 2D Array format: [["HEADER1", "HEADER2"], ["VAL1", "VAL2"]]
+        const headers = rawData[0].map(h => String(h).toUpperCase());
+        const rows = rawData.slice(1);
+
+        const nifIndex = headers.indexOf('NIF');
+        const nameIndex = headers.indexOf('NOMBRE');
+        const codeIndex = headers.indexOf('CODIGO');
+        const sexIndex = headers.indexOf('SEXO');
+        const ageIndex = headers.indexOf('EDAD');
+        const phoneIndex = headers.indexOf('TELEFONO');
+        const dobIndex = headers.findIndex(h => h.includes('NAISSANCE') || h.includes('NACIMIENTO') || h === 'DOB');
+        const entryDateIndex = headers.findIndex(h => h.includes('ALTA') || h.includes('ENTREE') || h.includes('ENTRÉE') || h === 'FECHA ALTA');
+
+        // Search for the row with matching NIF (CIN)
+        const matchingRow = rows.find(row =>
+          nifIndex !== -1 && row[nifIndex] && String(row[nifIndex]).toLowerCase().trim() === cin.toLowerCase().trim()
+        );
+
+        if (matchingRow) {
+          retrievedName = nameIndex !== -1 ? matchingRow[nameIndex] : null;
+          retrievedCode = codeIndex !== -1 ? matchingRow[codeIndex] : null;
+          retrievedPhone = phoneIndex !== -1 ? matchingRow[phoneIndex] : null;
+          retrievedGender = sexIndex !== -1 ? matchingRow[sexIndex] : null;
+          retrievedAge = ageIndex !== -1 ? matchingRow[ageIndex] : null;
+          retrievedDOB = dobIndex !== -1 ? matchingRow[dobIndex] : null;
+          retrievedEntryDate = entryDateIndex !== -1 ? matchingRow[entryDateIndex] : null;
+        }
+      } else {
+        // Handle Object format (single result or property-based object)
+        const data = rawData;
+        retrievedName = data.NOMBRE || data.name || data.nom || data.C || data.columnC || data.Name;
+        retrievedCode = data.CODIGO || data.code || data.matricule || data.A || data.columnA || data.Code;
+        retrievedPhone = data.TELEFONO || data.telephone || data.phone || data.G || data.columnG;
+        retrievedGender = data.SEXO || data.sexe || data.gender || data.E || data.columnE;
+        retrievedAge = data.EDAD || data.age || data.F || data.columnF;
+        retrievedDOB = data.NACIMIENTO || data.dateNaissance || data.dob || data.birthDate;
+        retrievedEntryDate = data.ALTA || data['FECHA ALTA'] || data.dateEntree || data.entryDate || data.N || data.columnN;
+      }
+
+      if (retrievedName) {
+        // Process gender: H -> homme, M/F -> femme
+        let mappedGender: 'homme' | 'femme' = 'homme';
+        if (retrievedGender) {
+          const g = String(retrievedGender).toUpperCase();
+          if (g === 'M' || g === 'F' || g === 'FEMME' || g === 'MUJER' || g === 'FEMENINO') {
+            mappedGender = 'femme';
+          }
+        }
+
+        const calculatedDOBFromAge = retrievedAge
+          ? `${new Date().getFullYear() - parseInt(String(retrievedAge))}-01-01`
+          : null;
+
+        setFormData(prev => ({
+          ...prev,
+          nom: String(retrievedName),
+          matricule: retrievedCode ? String(retrievedCode) : prev.matricule,
+          telephone: retrievedPhone ? String(retrievedPhone) : prev.telephone,
+          sexe: mappedGender,
+          age: retrievedAge ? parseInt(String(retrievedAge)) : prev.age,
+          yearOfBirth: retrievedAge ? new Date().getFullYear() - parseInt(String(retrievedAge)) : prev.yearOfBirth,
+          dateNaissance: (retrievedDOB ? parseExternalDate(retrievedDOB) : calculatedDOBFromAge) || prev.dateNaissance,
+          dateEntree: retrievedEntryDate ? parseExternalDate(retrievedEntryDate) || prev.dateEntree : prev.dateEntree
+        }));
+        setAutoFilledWorker(`${retrievedName} (Base externe)`);
+        setExternalFields({
+          nom: true,
+          matricule: !!retrievedCode,
+          telephone: !!retrievedPhone,
+          sexe: !!retrievedGender,
+          age: !!retrievedAge,
+          dateNaissance: !!retrievedDOB || !!calculatedDOBFromAge,
+          dateEntree: !!retrievedEntryDate
+        });
+
+        toast({
+          title: "Données récupérées",
+          description: `Informations de ${retrievedName} importées depuis la base externe.`,
+        });
+      }
+    } catch (err) {
+      console.error('External lookup error:', err);
+    } finally {
+      setIsExternalLoading(false);
+    }
+  };
+
   const handleCinChange = (cin: string) => {
     // Update CIN in form
-    setFormData(prev => ({ ...prev, cin }));
+    setFormData(prev => {
+      const newFormData = { ...prev, cin };
+
+      // Automatically select EPONGE and LIT when starting to enter a CIN for a new worker
+      if (!editingWorker && prev.cin === '' && cin.length > 0) {
+        newFormData.allocatedItems = {
+          ...prev.allocatedItems,
+          EPONGE: true,
+          LIT: true
+        };
+      }
+
+      return newFormData;
+    });
 
     // Clear any previous errors and auto-fill indicators
     setError('');
     setAutoFilledWorker('');
     setFoundWorkerInfo(null);
+    setExternalFields({});
 
     // Only search if we're adding a new worker (not editing) and CIN is at least 6 characters
     if (!editingWorker && cin.length >= 6) {
@@ -938,7 +1080,7 @@ export default function Workers() {
             sexe: existingWorker.sexe,
             age: existingWorker.age,
             yearOfBirth: existingWorker.yearOfBirth || new Date().getFullYear() - existingWorker.age,
-            dateNaissance: existingWorker.dateNaissance || '',
+            dateNaissance: existingWorker.dateNaissance || `${new Date().getFullYear() - (existingWorker.yearOfBirth || new Date().getFullYear() - existingWorker.age)}-01-01`,
             fermeId: user?.fermeId || existingWorker.fermeId, // Use current user's farm
             secteur: existingWorker.secteur || '',
             statut: 'actif', // Set to active for reactivation
@@ -948,10 +1090,10 @@ export default function Workers() {
             chambre: '', // Let user choose new room
             supervisorId: existingWorker.supervisorId || '',
             allocatedItems: {
-      EPONGE: false,
-      LIT: false,
-      PLACARD: false
-    }
+              EPONGE: true,
+              LIT: true,
+              PLACARD: false
+            }
           }));
 
           // Set auto-fill indicator
@@ -961,6 +1103,9 @@ export default function Workers() {
             setAutoFilledWorker(`${existingWorker.nom} (transfert depuis ${workerFarm?.nom})`);
           }
         }
+      } else {
+        // Not found locally, search externally
+        searchExternalWorker(cin);
       }
     }
   };
@@ -2060,7 +2205,7 @@ export default function Workers() {
     }
 
     // For superadmins, proceed directly
-    const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id));
+    const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
     const confirmMessage = `étes-vous sûr de vouloir supprimer ${selectedWorkers.size} ouvrier(s) ?\n\nOuvriers sélectionnés:\n${selectedWorkersArray.map(w => `• ${w.nom} (${w.cin})`).join('\n')}`;
 
     if (window.confirm(confirmMessage)) {
@@ -2269,7 +2414,7 @@ export default function Workers() {
       // Log workers deleted with this code (names and ids)
       try {
         const { addDoc: addDocFn, serverTimestamp: getServerTimestamp2 } = await import('firebase/firestore');
-        const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id));
+        const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
         const workers = selectedWorkersArray.map(w => ({
           id: w.id,
           name: w.nom,
@@ -2300,7 +2445,7 @@ export default function Workers() {
   const performBulkDeletion = async () => {
     if (selectedWorkers.size === 0) return;
 
-    const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id));
+    const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
     const confirmMessage = `Êtes-vous sûr de vouloir supprimer ${selectedWorkers.size} ouvrier(s) ?\n\nOuvriers sélectionnés:\n${selectedWorkersArray.map(w => `• ${w.nom} (${w.cin})`).join('\n')}`;
 
     if (!window.confirm(confirmMessage)) return;
@@ -2434,7 +2579,7 @@ export default function Workers() {
   const handleBulkExport = () => {
     if (selectedWorkers.size === 0) return;
 
-    const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id));
+    const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
 
     // Prepare data for Excel export
     const exportData = selectedWorkersArray.map(worker => ({
@@ -2513,7 +2658,7 @@ export default function Workers() {
 
     try {
       setLoading(true);
-      const selectedWorkersArray = Array.from(allWorkers.filter(w => selectedWorkers.has(w.id)));
+      const selectedWorkersArray = Array.from(allWorkers.filter(w => selectedWorkers.has(w.id))).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
 
       // Get items to allocate
       const itemsToAllocate = Object.entries(allocationFormData)
@@ -2609,7 +2754,7 @@ export default function Workers() {
     if (selectedWorkers.size === 0) return;
 
     // Initialize departure dates form with empty values for each selected worker
-    const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id));
+    const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
     const newBulkDepartureDates: {[workerId: string]: {date: string, reason: string}} = {};
 
     selectedWorkersArray.forEach(worker => {
@@ -2628,7 +2773,7 @@ export default function Workers() {
 
     try {
       setLoading(true);
-      const selectedWorkersArray = Array.from(allWorkers.filter(w => selectedWorkers.has(w.id)));
+      const selectedWorkersArray = Array.from(allWorkers.filter(w => selectedWorkers.has(w.id))).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
 
       let successCount = 0;
       let errorCount = 0;
@@ -2778,7 +2923,7 @@ export default function Workers() {
     try {
       setLoading(true);
 
-      const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id));
+      const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
       const toFerme = fermes.find(f => f.id === transferFormData.toFermeId);
       const fromFerme = fermes.find(f => f.id === user?.fermeId);
 
@@ -3591,26 +3736,58 @@ export default function Workers() {
 
               <form onSubmit={handleSubmit} className="space-y-8 px-6 pb-2.5">
                 <div className="space-y-2">
-                  <Label htmlFor="matricule">Matricule</Label>
+                  <Label htmlFor="matricule" className="flex items-center justify-between">
+                    Matricule
+                    {externalFields.matricule && (
+                      <span className="flex items-center text-xs text-green-600">
+                        <Check className="mr-1 h-3 w-3" />
+                        Récupéré
+                      </span>
+                    )}
+                  </Label>
                   <Input
                     id="matricule"
                     value={formData.matricule || ''}
-                    onChange={(e) => setFormData(prev => ({ ...prev, matricule: e.target.value }))}
+                    onChange={(e) => {
+                      setFormData(prev => ({ ...prev, matricule: e.target.value }));
+                      if (externalFields.matricule) setExternalFields(prev => ({ ...prev, matricule: false }));
+                    }}
                     placeholder="Ex: 64045"
+                    className={externalFields.matricule ? 'border-green-200 bg-green-50/30' : ''}
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="nom">Nom complet</Label>
+                  <Label htmlFor="nom" className="flex items-center justify-between">
+                    Nom complet
+                    {externalFields.nom && (
+                      <span className="flex items-center text-xs text-green-600">
+                        <Check className="mr-1 h-3 w-3" />
+                        Récupéré
+                      </span>
+                    )}
+                  </Label>
                   <Input
                     id="nom"
                     value={formData.nom || ''}
-                    onChange={(e) => setFormData(prev => ({ ...prev, nom: e.target.value }))}
+                    onChange={(e) => {
+                      setFormData(prev => ({ ...prev, nom: e.target.value }));
+                      if (externalFields.nom) setExternalFields(prev => ({ ...prev, nom: false }));
+                    }}
                     placeholder="Ex: Ahmed Alami"
                     required
+                    className={externalFields.nom ? 'border-green-200 bg-green-50/30' : ''}
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="cin">CIN</Label>
+                  <Label htmlFor="cin" className="flex items-center justify-between">
+                    CIN
+                    {isExternalLoading && (
+                      <span className="flex items-center text-xs text-blue-600 animate-pulse">
+                        <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                        Recherche...
+                      </span>
+                    )}
+                  </Label>
                   <Input
                     id="cin"
                     value={formData.cin || ''}
@@ -3677,26 +3854,48 @@ export default function Workers() {
                     <div className="mt-2 p-2 bg-green-50 border border-green-200 rounded-md">
                       <div className="flex items-center text-sm text-green-700">
                         <Check className="mr-1 h-4 w-4" />
-                        <span>Données auto-remplies pour: <strong>{autoFilledWorker}</strong></span>
+                        <span>Données récupérées pour: <strong>{autoFilledWorker}</strong></span>
                       </div>
-                      <p className="text-xs text-green-600 mt-1">
-                        Ouvrier inactif détecté - prêt pour réactivation
-                      </p>
+                      {!autoFilledWorker.includes('Base externe') && (
+                        <p className="text-xs text-green-600 mt-1">
+                          Ouvrier inactif détecté - prêt pour réactivation
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="telephone">Téléphone</Label>
+                  <Label htmlFor="telephone" className="flex items-center justify-between">
+                    Téléphone
+                    {externalFields.telephone && (
+                      <span className="flex items-center text-xs text-green-600">
+                        <Check className="mr-1 h-3 w-3" />
+                        Récupéré
+                      </span>
+                    )}
+                  </Label>
                   <Input
                     id="telephone"
                     value={formData.telephone || ''}
-                    onChange={(e) => setFormData(prev => ({ ...prev, telephone: e.target.value }))}
+                    onChange={(e) => {
+                      setFormData(prev => ({ ...prev, telephone: e.target.value }));
+                      if (externalFields.telephone) setExternalFields(prev => ({ ...prev, telephone: false }));
+                    }}
                     placeholder="Ex: 0612345678"
+                    className={externalFields.telephone ? 'border-green-200 bg-green-50/30' : ''}
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label>Sexe</Label>
+                    <Label className="flex items-center justify-between">
+                      Sexe
+                      {externalFields.sexe && (
+                        <span className="flex items-center text-xs text-green-600">
+                          <Check className="mr-1 h-3 w-3" />
+                          Récupéré
+                        </span>
+                      )}
+                    </Label>
                     <Select
                       value={formData.sexe}
                       onValueChange={(value: 'homme' | 'femme') => {
@@ -3707,9 +3906,10 @@ export default function Workers() {
                           chambre: '', // Clear chamber when gender changes
                           secteur: ''  // Clear secteur when gender changes
                         }));
+                        if (externalFields.sexe) setExternalFields(prev => ({ ...prev, sexe: false }));
                       }}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger className={externalFields.sexe ? 'border-green-200 bg-green-50/30' : ''}>
                         <SelectValue placeholder="Sélectionner" />
                       </SelectTrigger>
                       <SelectContent>
@@ -3719,7 +3919,15 @@ export default function Workers() {
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="dateNaissance">Date de naissance</Label>
+                    <Label htmlFor="dateNaissance" className="flex items-center justify-between">
+                      Date de naissance
+                      {externalFields.dateNaissance && (
+                        <span className="flex items-center text-xs text-green-600">
+                          <Check className="mr-1 h-3 w-3" />
+                          Récupéré
+                        </span>
+                      )}
+                    </Label>
                     <Input
                       id="dateNaissance"
                       type="date"
@@ -3734,10 +3942,12 @@ export default function Workers() {
                           age: age,
                           yearOfBirth: year
                         }));
+                        if (externalFields.dateNaissance) setExternalFields(prev => ({ ...prev, dateNaissance: false }));
                       }}
                       max={new Date(new Date().setFullYear(new Date().getFullYear() - 18)).toISOString().split('T')[0]}
                       min="1950-01-01"
                       required
+                      className={externalFields.dateNaissance ? 'border-green-200 bg-green-50/30' : ''}
                     />
                     <p className="text-xs text-gray-500">Âge calculé: {formData.age} ans</p>
                   </div>
@@ -3902,15 +4112,26 @@ export default function Workers() {
 
                 {/* Date d'entrée */}
                 <div className="space-y-2">
-                  <Label htmlFor="dateEntree">Date d'entrée</Label>
+                  <Label htmlFor="dateEntree" className="flex items-center justify-between">
+                    Date d'entrée
+                    {externalFields.dateEntree && (
+                      <span className="flex items-center text-xs text-green-600">
+                        <Check className="mr-1 h-3 w-3" />
+                        Récupéré
+                      </span>
+                    )}
+                  </Label>
                   <div className="relative">
                     <Calendar className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
                     <Input
                       id="dateEntree"
                       type="date"
                       value={formData.dateEntree || ''}
-                      onChange={(e) => setFormData(prev => ({ ...prev, dateEntree: e.target.value }))}
-                      className="pl-10"
+                      onChange={(e) => {
+                        setFormData(prev => ({ ...prev, dateEntree: e.target.value }));
+                        if (externalFields.dateEntree) setExternalFields(prev => ({ ...prev, dateEntree: false }));
+                      }}
+                      className={`pl-10 ${externalFields.dateEntree ? 'border-green-200 bg-green-50/30' : ''}`}
                       required
                     />
                   </div>
@@ -4895,6 +5116,7 @@ export default function Workers() {
                         <TableHead className="whitespace-nowrap">Contact</TableHead>
                         <TableHead className="whitespace-nowrap">Sexe</TableHead>
                         <TableHead className="whitespace-nowrap">Âge</TableHead>
+                        <TableHead className="whitespace-nowrap">Date de naissance</TableHead>
                         <TableHead className="whitespace-nowrap">Secteur</TableHead>
                         <TableHead className="whitespace-nowrap">Superviseur</TableHead>
                         <TableHead className="whitespace-nowrap">Date d'entrée</TableHead>
@@ -4947,6 +5169,21 @@ export default function Workers() {
                           </TableCell>
                           <TableCell>{getGenderBadge(worker.sexe)}</TableCell>
                           <TableCell>{worker.age} ans</TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            {worker.dateNaissance ? (
+                              <div className="flex items-center text-sm text-gray-600">
+                                <Calendar className="mr-1 h-3 w-3" />
+                                {new Date(worker.dateNaissance).toLocaleDateString('fr-FR')}
+                              </div>
+                            ) : (
+                              worker.age ? (
+                                <div className="flex items-center text-sm text-gray-400">
+                                  <Calendar className="mr-1 h-3 w-3 opacity-50" />
+                                  ~{new Date().getFullYear() - worker.age}
+                                </div>
+                              ) : '-'
+                            )}
+                          </TableCell>
                           <TableCell>
                             <div className="text-sm">
                               <div className="font-medium">Chambre {worker.chambre}</div>
@@ -5580,7 +5817,7 @@ export default function Workers() {
             <div className="border rounded-lg p-3 max-h-32 overflow-y-auto">
               <Label className="text-sm font-medium">Ouvriers sélectionnés:</Label>
               <div className="space-y-1 mt-2">
-                {allWorkers.filter(w => selectedWorkers.has(w.id)).map(worker => (
+                {allWorkers.filter(w => selectedWorkers.has(w.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' })).map(worker => (
                   <div key={worker.id} className="text-sm text-gray-600 flex justify-between">
                     <span>{worker.nom}</span>
                     <span className="text-xs">{worker.sexe === 'homme' ? 'H' : 'F'}</span>
@@ -5660,7 +5897,7 @@ export default function Workers() {
             <div className="border rounded-lg p-3 max-h-32 overflow-y-auto">
               <Label className="text-sm font-medium">Ouvriers affectés:</Label>
               <div className="space-y-1 mt-2">
-                {allWorkers.filter(w => selectedWorkers.has(w.id)).map(worker => (
+                {allWorkers.filter(w => selectedWorkers.has(w.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' })).map(worker => (
                   <div key={worker.id} className="text-sm text-gray-600 flex justify-between">
                     <span>{worker.nom}</span>
                     <span className="text-xs">{worker.sexe === 'homme' ? 'H' : 'F'}</span>
@@ -5718,7 +5955,7 @@ export default function Workers() {
           <div className="space-y-4">
             {/* Workers list with date and reason inputs */}
             <div className="space-y-3 max-h-[60vh] overflow-y-auto border rounded-lg p-4 bg-gray-50">
-              {allWorkers.filter(w => selectedWorkers.has(w.id)).map(worker => {
+              {allWorkers.filter(w => selectedWorkers.has(w.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' })).map(worker => {
                 const workerData = bulkDepartureDates[worker.id];
                 const minDate = worker.dateEntree;
 
