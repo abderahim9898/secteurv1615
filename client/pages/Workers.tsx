@@ -988,6 +988,10 @@ export default function Workers() {
           }
         }
 
+        const calculatedDOBFromAge = retrievedAge
+          ? `${new Date().getFullYear() - parseInt(String(retrievedAge))}-01-01`
+          : null;
+
         setFormData(prev => ({
           ...prev,
           nom: String(retrievedName),
@@ -996,7 +1000,7 @@ export default function Workers() {
           sexe: mappedGender,
           age: retrievedAge ? parseInt(String(retrievedAge)) : prev.age,
           yearOfBirth: retrievedAge ? new Date().getFullYear() - parseInt(String(retrievedAge)) : prev.yearOfBirth,
-          dateNaissance: retrievedDOB ? parseExternalDate(retrievedDOB) || prev.dateNaissance : prev.dateNaissance,
+          dateNaissance: (retrievedDOB ? parseExternalDate(retrievedDOB) : calculatedDOBFromAge) || prev.dateNaissance,
           dateEntree: retrievedEntryDate ? parseExternalDate(retrievedEntryDate) || prev.dateEntree : prev.dateEntree
         }));
         setAutoFilledWorker(`${retrievedName} (Base externe)`);
@@ -1006,7 +1010,7 @@ export default function Workers() {
           telephone: !!retrievedPhone,
           sexe: !!retrievedGender,
           age: !!retrievedAge,
-          dateNaissance: !!retrievedDOB,
+          dateNaissance: !!retrievedDOB || !!calculatedDOBFromAge,
           dateEntree: !!retrievedEntryDate
         });
 
@@ -1063,7 +1067,7 @@ export default function Workers() {
             sexe: existingWorker.sexe,
             age: existingWorker.age,
             yearOfBirth: existingWorker.yearOfBirth || new Date().getFullYear() - existingWorker.age,
-            dateNaissance: existingWorker.dateNaissance || '',
+            dateNaissance: existingWorker.dateNaissance || `${new Date().getFullYear() - (existingWorker.yearOfBirth || new Date().getFullYear() - existingWorker.age)}-01-01`,
             fermeId: user?.fermeId || existingWorker.fermeId, // Use current user's farm
             secteur: existingWorker.secteur || '',
             statut: 'actif', // Set to active for reactivation
@@ -5158,7 +5162,14 @@ export default function Workers() {
                                 <Calendar className="mr-1 h-3 w-3" />
                                 {new Date(worker.dateNaissance).toLocaleDateString('fr-FR')}
                               </div>
-                            ) : '-'}
+                            ) : (
+                              worker.age ? (
+                                <div className="flex items-center text-sm text-gray-400">
+                                  <Calendar className="mr-1 h-3 w-3 opacity-50" />
+                                  ~{new Date().getFullYear() - worker.age}
+                                </div>
+                              ) : '-'
+                            )}
                           </TableCell>
                           <TableCell>
                             <div className="text-sm">
