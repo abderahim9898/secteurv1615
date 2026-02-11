@@ -1028,7 +1028,20 @@ export default function Workers() {
 
   const handleCinChange = (cin: string) => {
     // Update CIN in form
-    setFormData(prev => ({ ...prev, cin }));
+    setFormData(prev => {
+      const newFormData = { ...prev, cin };
+
+      // Automatically select EPONGE and LIT when starting to enter a CIN for a new worker
+      if (!editingWorker && prev.cin === '' && cin.length > 0) {
+        newFormData.allocatedItems = {
+          ...prev.allocatedItems,
+          EPONGE: true,
+          LIT: true
+        };
+      }
+
+      return newFormData;
+    });
 
     // Clear any previous errors and auto-fill indicators
     setError('');
@@ -1077,10 +1090,10 @@ export default function Workers() {
             chambre: '', // Let user choose new room
             supervisorId: existingWorker.supervisorId || '',
             allocatedItems: {
-      EPONGE: false,
-      LIT: false,
-      PLACARD: false
-    }
+              EPONGE: true,
+              LIT: true,
+              PLACARD: false
+            }
           }));
 
           // Set auto-fill indicator
