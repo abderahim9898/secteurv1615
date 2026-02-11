@@ -644,7 +644,7 @@ export default function Workers() {
     }
 
     return true;
-  });
+  }).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
 
   // Pagination calculations
   const totalItems = filteredWorkers.length;
@@ -2060,7 +2060,7 @@ export default function Workers() {
     }
 
     // For superadmins, proceed directly
-    const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id));
+    const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
     const confirmMessage = `étes-vous sûr de vouloir supprimer ${selectedWorkers.size} ouvrier(s) ?\n\nOuvriers sélectionnés:\n${selectedWorkersArray.map(w => `• ${w.nom} (${w.cin})`).join('\n')}`;
 
     if (window.confirm(confirmMessage)) {
@@ -2269,7 +2269,7 @@ export default function Workers() {
       // Log workers deleted with this code (names and ids)
       try {
         const { addDoc: addDocFn, serverTimestamp: getServerTimestamp2 } = await import('firebase/firestore');
-        const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id));
+        const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
         const workers = selectedWorkersArray.map(w => ({
           id: w.id,
           name: w.nom,
@@ -2300,7 +2300,7 @@ export default function Workers() {
   const performBulkDeletion = async () => {
     if (selectedWorkers.size === 0) return;
 
-    const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id));
+    const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
     const confirmMessage = `Êtes-vous sûr de vouloir supprimer ${selectedWorkers.size} ouvrier(s) ?\n\nOuvriers sélectionnés:\n${selectedWorkersArray.map(w => `• ${w.nom} (${w.cin})`).join('\n')}`;
 
     if (!window.confirm(confirmMessage)) return;
@@ -2434,7 +2434,7 @@ export default function Workers() {
   const handleBulkExport = () => {
     if (selectedWorkers.size === 0) return;
 
-    const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id));
+    const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
 
     // Prepare data for Excel export
     const exportData = selectedWorkersArray.map(worker => ({
@@ -2513,7 +2513,7 @@ export default function Workers() {
 
     try {
       setLoading(true);
-      const selectedWorkersArray = Array.from(allWorkers.filter(w => selectedWorkers.has(w.id)));
+      const selectedWorkersArray = Array.from(allWorkers.filter(w => selectedWorkers.has(w.id))).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
 
       // Get items to allocate
       const itemsToAllocate = Object.entries(allocationFormData)
@@ -2609,7 +2609,7 @@ export default function Workers() {
     if (selectedWorkers.size === 0) return;
 
     // Initialize departure dates form with empty values for each selected worker
-    const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id));
+    const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
     const newBulkDepartureDates: {[workerId: string]: {date: string, reason: string}} = {};
 
     selectedWorkersArray.forEach(worker => {
@@ -2628,7 +2628,7 @@ export default function Workers() {
 
     try {
       setLoading(true);
-      const selectedWorkersArray = Array.from(allWorkers.filter(w => selectedWorkers.has(w.id)));
+      const selectedWorkersArray = Array.from(allWorkers.filter(w => selectedWorkers.has(w.id))).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
 
       let successCount = 0;
       let errorCount = 0;
@@ -2778,7 +2778,7 @@ export default function Workers() {
     try {
       setLoading(true);
 
-      const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id));
+      const selectedWorkersArray = allWorkers.filter(w => selectedWorkers.has(w.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }));
       const toFerme = fermes.find(f => f.id === transferFormData.toFermeId);
       const fromFerme = fermes.find(f => f.id === user?.fermeId);
 
@@ -5580,7 +5580,7 @@ export default function Workers() {
             <div className="border rounded-lg p-3 max-h-32 overflow-y-auto">
               <Label className="text-sm font-medium">Ouvriers sélectionnés:</Label>
               <div className="space-y-1 mt-2">
-                {allWorkers.filter(w => selectedWorkers.has(w.id)).map(worker => (
+                {allWorkers.filter(w => selectedWorkers.has(w.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' })).map(worker => (
                   <div key={worker.id} className="text-sm text-gray-600 flex justify-between">
                     <span>{worker.nom}</span>
                     <span className="text-xs">{worker.sexe === 'homme' ? 'H' : 'F'}</span>
@@ -5660,7 +5660,7 @@ export default function Workers() {
             <div className="border rounded-lg p-3 max-h-32 overflow-y-auto">
               <Label className="text-sm font-medium">Ouvriers affectés:</Label>
               <div className="space-y-1 mt-2">
-                {allWorkers.filter(w => selectedWorkers.has(w.id)).map(worker => (
+                {allWorkers.filter(w => selectedWorkers.has(w.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' })).map(worker => (
                   <div key={worker.id} className="text-sm text-gray-600 flex justify-between">
                     <span>{worker.nom}</span>
                     <span className="text-xs">{worker.sexe === 'homme' ? 'H' : 'F'}</span>
@@ -5718,7 +5718,7 @@ export default function Workers() {
           <div className="space-y-4">
             {/* Workers list with date and reason inputs */}
             <div className="space-y-3 max-h-[60vh] overflow-y-auto border rounded-lg p-4 bg-gray-50">
-              {allWorkers.filter(w => selectedWorkers.has(w.id)).map(worker => {
+              {allWorkers.filter(w => selectedWorkers.has(w.id)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' })).map(worker => {
                 const workerData = bulkDepartureDates[worker.id];
                 const minDate = worker.dateEntree;
 
