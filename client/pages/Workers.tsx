@@ -215,7 +215,8 @@ export default function Workers() {
     telephone?: boolean,
     sexe?: boolean,
     age?: boolean,
-    dateNaissance?: boolean
+    dateNaissance?: boolean,
+    dateEntree?: boolean
   }>({});
   const [error, setError] = useState('');
   const [autoFilledWorker, setAutoFilledWorker] = useState<string>(''); // Name of auto-filled worker
@@ -920,7 +921,7 @@ export default function Workers() {
       const response = await fetch(`${scriptUrl}?cin=${encodeURIComponent(cin)}`);
       const rawData = await response.json();
 
-      let retrievedName, retrievedCode, retrievedPhone, retrievedGender, retrievedAge, retrievedDOB;
+      let retrievedName, retrievedCode, retrievedPhone, retrievedGender, retrievedAge, retrievedDOB, retrievedEntryDate;
 
       // Check if data is a 2D array (list of lists) or a single object
       if (Array.isArray(rawData) && rawData.length > 0 && Array.isArray(rawData[0])) {
@@ -935,6 +936,7 @@ export default function Workers() {
         const ageIndex = headers.indexOf('EDAD');
         const phoneIndex = headers.indexOf('TELEFONO');
         const dobIndex = headers.findIndex(h => h.includes('NAISSANCE') || h.includes('NACIMIENTO') || h === 'DOB');
+        const entryDateIndex = headers.findIndex(h => h.includes('ALTA') || h.includes('ENTREE') || h.includes('ENTRÉE') || h === 'FECHA ALTA');
 
         // Search for the row with matching NIF (CIN)
         const matchingRow = rows.find(row =>
@@ -948,6 +950,7 @@ export default function Workers() {
           retrievedGender = sexIndex !== -1 ? matchingRow[sexIndex] : null;
           retrievedAge = ageIndex !== -1 ? matchingRow[ageIndex] : null;
           retrievedDOB = dobIndex !== -1 ? matchingRow[dobIndex] : null;
+          retrievedEntryDate = entryDateIndex !== -1 ? matchingRow[entryDateIndex] : null;
         }
       } else {
         // Handle Object format (single result or property-based object)
@@ -958,6 +961,7 @@ export default function Workers() {
         retrievedGender = data.SEXO || data.sexe || data.gender || data.E || data.columnE;
         retrievedAge = data.EDAD || data.age || data.F || data.columnF;
         retrievedDOB = data.NACIMIENTO || data.dateNaissance || data.dob || data.birthDate;
+        retrievedEntryDate = data.ALTA || data['FECHA ALTA'] || data.dateEntree || data.entryDate || data.N || data.columnN;
       }
 
       if (retrievedName) {
@@ -978,7 +982,8 @@ export default function Workers() {
           sexe: mappedGender,
           age: retrievedAge ? parseInt(String(retrievedAge)) : prev.age,
           yearOfBirth: retrievedAge ? new Date().getFullYear() - parseInt(String(retrievedAge)) : prev.yearOfBirth,
-          dateNaissance: retrievedDOB ? String(retrievedDOB).split('T')[0] : prev.dateNaissance
+          dateNaissance: retrievedDOB ? String(retrievedDOB).split('T')[0] : prev.dateNaissance,
+          dateEntree: retrievedEntryDate ? String(retrievedEntryDate).split('T')[0] : prev.dateEntree
         }));
         setAutoFilledWorker(`${retrievedName} (Base externe)`);
         setExternalFields({
@@ -987,7 +992,8 @@ export default function Workers() {
           telephone: !!retrievedPhone,
           sexe: !!retrievedGender,
           age: !!retrievedAge,
-          dateNaissance: !!retrievedDOB
+          dateNaissance: !!retrievedDOB,
+          dateEntree: !!retrievedEntryDate
         });
 
         toast({
@@ -4075,15 +4081,26 @@ export default function Workers() {
 
                 {/* Date d'entrée */}
                 <div className="space-y-2">
-                  <Label htmlFor="dateEntree">Date d'entrée</Label>
+                  <Label htmlFor="dateEntree" className="flex items-center justify-between">
+                    Date d'entrée
+                    {externalFields.dateEntree && (
+                      <span className="flex items-center text-xs text-green-600">
+                        <Check className="mr-1 h-3 w-3" />
+                        Récupéré
+                      </span>
+                    )}
+                  </Label>
                   <div className="relative">
                     <Calendar className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
                     <Input
                       id="dateEntree"
                       type="date"
                       value={formData.dateEntree || ''}
-                      onChange={(e) => setFormData(prev => ({ ...prev, dateEntree: e.target.value }))}
-                      className="pl-10"
+                      onChange={(e) => {
+                        setFormData(prev => ({ ...prev, dateEntree: e.target.value }));
+                        if (externalFields.dateEntree) setExternalFields(prev => ({ ...prev, dateEntree: false }));
+                      }}
+                      className={`pl-10 ${externalFields.dateEntree ? 'border-green-200 bg-green-50/30' : ''}`}
                       required
                     />
                   </div>
