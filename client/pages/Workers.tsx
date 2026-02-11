@@ -214,7 +214,8 @@ export default function Workers() {
     matricule?: boolean,
     telephone?: boolean,
     sexe?: boolean,
-    age?: boolean
+    age?: boolean,
+    dateNaissance?: boolean
   }>({});
   const [error, setError] = useState('');
   const [autoFilledWorker, setAutoFilledWorker] = useState<string>(''); // Name of auto-filled worker
@@ -919,7 +920,7 @@ export default function Workers() {
       const response = await fetch(`${scriptUrl}?cin=${encodeURIComponent(cin)}`);
       const rawData = await response.json();
 
-      let retrievedName, retrievedCode, retrievedPhone, retrievedGender, retrievedAge;
+      let retrievedName, retrievedCode, retrievedPhone, retrievedGender, retrievedAge, retrievedDOB;
 
       // Check if data is a 2D array (list of lists) or a single object
       if (Array.isArray(rawData) && rawData.length > 0 && Array.isArray(rawData[0])) {
@@ -933,6 +934,7 @@ export default function Workers() {
         const sexIndex = headers.indexOf('SEXO');
         const ageIndex = headers.indexOf('EDAD');
         const phoneIndex = headers.indexOf('TELEFONO');
+        const dobIndex = headers.findIndex(h => h.includes('NAISSANCE') || h.includes('NACIMIENTO') || h === 'DOB');
 
         // Search for the row with matching NIF (CIN)
         const matchingRow = rows.find(row =>
@@ -945,6 +947,7 @@ export default function Workers() {
           retrievedPhone = phoneIndex !== -1 ? matchingRow[phoneIndex] : null;
           retrievedGender = sexIndex !== -1 ? matchingRow[sexIndex] : null;
           retrievedAge = ageIndex !== -1 ? matchingRow[ageIndex] : null;
+          retrievedDOB = dobIndex !== -1 ? matchingRow[dobIndex] : null;
         }
       } else {
         // Handle Object format (single result or property-based object)
@@ -954,6 +957,7 @@ export default function Workers() {
         retrievedPhone = data.TELEFONO || data.telephone || data.phone || data.G || data.columnG;
         retrievedGender = data.SEXO || data.sexe || data.gender || data.E || data.columnE;
         retrievedAge = data.EDAD || data.age || data.F || data.columnF;
+        retrievedDOB = data.NACIMIENTO || data.dateNaissance || data.dob || data.birthDate;
       }
 
       if (retrievedName) {
@@ -973,7 +977,8 @@ export default function Workers() {
           telephone: retrievedPhone ? String(retrievedPhone) : prev.telephone,
           sexe: mappedGender,
           age: retrievedAge ? parseInt(String(retrievedAge)) : prev.age,
-          yearOfBirth: retrievedAge ? new Date().getFullYear() - parseInt(String(retrievedAge)) : prev.yearOfBirth
+          yearOfBirth: retrievedAge ? new Date().getFullYear() - parseInt(String(retrievedAge)) : prev.yearOfBirth,
+          dateNaissance: retrievedDOB ? String(retrievedDOB).split('T')[0] : prev.dateNaissance
         }));
         setAutoFilledWorker(`${retrievedName} (Base externe)`);
         setExternalFields({
@@ -981,7 +986,8 @@ export default function Workers() {
           matricule: !!retrievedCode,
           telephone: !!retrievedPhone,
           sexe: !!retrievedGender,
-          age: !!retrievedAge
+          age: !!retrievedAge,
+          dateNaissance: !!retrievedDOB
         });
 
         toast({
@@ -3876,7 +3882,15 @@ export default function Workers() {
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="dateNaissance">Date de naissance</Label>
+                    <Label htmlFor="dateNaissance" className="flex items-center justify-between">
+                      Date de naissance
+                      {externalFields.dateNaissance && (
+                        <span className="flex items-center text-xs text-green-600">
+                          <Check className="mr-1 h-3 w-3" />
+                          Récupéré
+                        </span>
+                      )}
+                    </Label>
                     <Input
                       id="dateNaissance"
                       type="date"
@@ -3891,10 +3905,12 @@ export default function Workers() {
                           age: age,
                           yearOfBirth: year
                         }));
+                        if (externalFields.dateNaissance) setExternalFields(prev => ({ ...prev, dateNaissance: false }));
                       }}
                       max={new Date(new Date().setFullYear(new Date().getFullYear() - 18)).toISOString().split('T')[0]}
                       min="1950-01-01"
                       required
+                      className={externalFields.dateNaissance ? 'border-green-200 bg-green-50/30' : ''}
                     />
                     <p className="text-xs text-gray-500">Âge calculé: {formData.age} ans</p>
                   </div>
@@ -5052,6 +5068,7 @@ export default function Workers() {
                         <TableHead className="whitespace-nowrap">Contact</TableHead>
                         <TableHead className="whitespace-nowrap">Sexe</TableHead>
                         <TableHead className="whitespace-nowrap">Âge</TableHead>
+                        <TableHead className="whitespace-nowrap">Date de naissance</TableHead>
                         <TableHead className="whitespace-nowrap">Secteur</TableHead>
                         <TableHead className="whitespace-nowrap">Superviseur</TableHead>
                         <TableHead className="whitespace-nowrap">Date d'entrée</TableHead>
@@ -5104,6 +5121,14 @@ export default function Workers() {
                           </TableCell>
                           <TableCell>{getGenderBadge(worker.sexe)}</TableCell>
                           <TableCell>{worker.age} ans</TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            {worker.dateNaissance ? (
+                              <div className="flex items-center text-sm text-gray-600">
+                                <Calendar className="mr-1 h-3 w-3" />
+                                {new Date(worker.dateNaissance).toLocaleDateString('fr-FR')}
+                              </div>
+                            ) : '-'}
+                          </TableCell>
                           <TableCell>
                             <div className="text-sm">
                               <div className="font-medium">Chambre {worker.chambre}</div>
