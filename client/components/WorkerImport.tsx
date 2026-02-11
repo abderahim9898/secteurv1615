@@ -1178,10 +1178,13 @@ export const WorkerImport: React.FC<WorkerImportProps> = ({
                       type="date"
                       value={worker.dateEntree || ''}
                       onChange={(e) => updateWorker(index, 'dateEntree', e.target.value)}
-                      className="w-32"
+                      className="w-32 cursor-pointer"
+                      style={{ cursor: 'pointer' }}
                     />
                   ) : (
-                    worker.dateEntree || '-'
+                    <span onClick={() => toggleEdit(index)} className="cursor-pointer hover:text-blue-600">
+                      {worker.dateEntree || '-'}
+                    </span>
                   )}
                 </TableCell>
                 <TableCell>

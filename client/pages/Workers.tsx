@@ -3947,7 +3947,8 @@ export default function Workers() {
                       max={new Date(new Date().setFullYear(new Date().getFullYear() - 18)).toISOString().split('T')[0]}
                       min="1950-01-01"
                       required
-                      className={externalFields.dateNaissance ? 'border-green-200 bg-green-50/30' : ''}
+                      className={`cursor-pointer ${externalFields.dateNaissance ? 'border-green-200 bg-green-50/30' : ''}`}
+                      style={{ cursor: 'text' }}
                     />
                     <p className="text-xs text-gray-500">Âge calculé: {formData.age} ans</p>
                   </div>
@@ -4122,7 +4123,7 @@ export default function Workers() {
                     )}
                   </Label>
                   <div className="relative">
-                    <Calendar className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
+                    <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
                     <Input
                       id="dateEntree"
                       type="date"
@@ -4131,7 +4132,8 @@ export default function Workers() {
                         setFormData(prev => ({ ...prev, dateEntree: e.target.value }));
                         if (externalFields.dateEntree) setExternalFields(prev => ({ ...prev, dateEntree: false }));
                       }}
-                      className={`pl-10 ${externalFields.dateEntree ? 'border-green-200 bg-green-50/30' : ''}`}
+                      className={`pl-10 cursor-pointer ${externalFields.dateEntree ? 'border-green-200 bg-green-50/30' : ''}`}
+                      style={{ cursor: 'text' }}
                       required
                     />
                   </div>
@@ -4153,7 +4155,7 @@ export default function Workers() {
                       <div className="space-y-2">
                         <Label htmlFor="dateSortie">Date de sortie (optionnel)</Label>
                         <div className="relative">
-                          <Calendar className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
+                          <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
                           <Input
                             id="dateSortie"
                             type="date"
@@ -4167,7 +4169,8 @@ export default function Workers() {
                                 statut: newDateSortie ? 'inactif' : 'actif'
                               }));
                             }}
-                            className="pl-10"
+                            className="pl-10 cursor-pointer"
+                            style={{ cursor: 'text' }}
                             min={formData.dateEntree}
                             max={new Date().toISOString().split('T')[0]}
                           />
