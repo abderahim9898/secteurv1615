@@ -917,51 +917,77 @@ export default function Workers() {
       const scriptUrl = 'https://script.google.com/macros/s/AKfycbxK1LlG3Z-5shrSPKSp_028RwB62Qocpu7LCCirOsRuZV8TcflTIP8wZitNFnRCTEclBA/exec';
 
       const response = await fetch(`${scriptUrl}?cin=${encodeURIComponent(cin)}`);
-      const data = await response.json();
+      const rawData = await response.json();
 
-      // The user specified: Column A (code), Column C (name), Column D (CIN)
-      if (data) {
-        // Robust mapping for various possible JSON structures from Google Apps Script
-        // Based on the specific headers: CODIGO, MATRICULA, NOMBRE, NIF, SEXO, EDAD, TELEFONO
-        const retrievedName = data.NOMBRE || data.name || data.nom || data.C || data.columnC || data['Column C'] || data['column_c'] || data.Name;
-        const retrievedCode = data.CODIGO || data.code || data.matricule || data.A || data.columnA || data['Column A'] || data['column_a'] || data.Code;
-        const retrievedPhone = data.TELEFONO || data.telephone || data.phone || data.G || data.columnG || data['Column G'];
-        const retrievedGender = data.SEXO || data.sexe || data.gender || data.E || data.columnE;
-        const retrievedAge = data.EDAD || data.age || data.F || data.columnF;
+      let retrievedName, retrievedCode, retrievedPhone, retrievedGender, retrievedAge;
 
-        if (retrievedName) {
-          // Process gender: H -> homme, M/F -> femme
-          let mappedGender: 'homme' | 'femme' = 'homme';
-          if (retrievedGender) {
-            const g = String(retrievedGender).toUpperCase();
-            if (g === 'M' || g === 'F' || g === 'FEMME' || g === 'MUJER') {
-              mappedGender = 'femme';
-            }
-          }
+      // Check if data is a 2D array (list of lists) or a single object
+      if (Array.isArray(rawData) && rawData.length > 0 && Array.isArray(rawData[0])) {
+        // Handle 2D Array format: [["HEADER1", "HEADER2"], ["VAL1", "VAL2"]]
+        const headers = rawData[0].map(h => String(h).toUpperCase());
+        const rows = rawData.slice(1);
 
-          setFormData(prev => ({
-            ...prev,
-            nom: retrievedName,
-            matricule: retrievedCode ? String(retrievedCode) : prev.matricule,
-            telephone: retrievedPhone ? String(retrievedPhone) : prev.telephone,
-            sexe: mappedGender,
-            age: retrievedAge ? parseInt(String(retrievedAge)) : prev.age,
-            yearOfBirth: retrievedAge ? new Date().getFullYear() - parseInt(String(retrievedAge)) : prev.yearOfBirth
-          }));
-          setAutoFilledWorker(`${retrievedName} (Base externe)`);
-          setExternalFields({
-            nom: true,
-            matricule: !!retrievedCode,
-            telephone: !!retrievedPhone,
-            sexe: !!retrievedGender,
-            age: !!retrievedAge
-          });
+        const nifIndex = headers.indexOf('NIF');
+        const nameIndex = headers.indexOf('NOMBRE');
+        const codeIndex = headers.indexOf('CODIGO');
+        const sexIndex = headers.indexOf('SEXO');
+        const ageIndex = headers.indexOf('EDAD');
+        const phoneIndex = headers.indexOf('TELEFONO');
 
-          toast({
-            title: "Données récupérées",
-            description: `Informations de ${retrievedName} importées depuis la base externe.`,
-          });
+        // Search for the row with matching NIF (CIN)
+        const matchingRow = rows.find(row =>
+          nifIndex !== -1 && row[nifIndex] && String(row[nifIndex]).toLowerCase().trim() === cin.toLowerCase().trim()
+        );
+
+        if (matchingRow) {
+          retrievedName = nameIndex !== -1 ? matchingRow[nameIndex] : null;
+          retrievedCode = codeIndex !== -1 ? matchingRow[codeIndex] : null;
+          retrievedPhone = phoneIndex !== -1 ? matchingRow[phoneIndex] : null;
+          retrievedGender = sexIndex !== -1 ? matchingRow[sexIndex] : null;
+          retrievedAge = ageIndex !== -1 ? matchingRow[ageIndex] : null;
         }
+      } else {
+        // Handle Object format (single result or property-based object)
+        const data = rawData;
+        retrievedName = data.NOMBRE || data.name || data.nom || data.C || data.columnC || data.Name;
+        retrievedCode = data.CODIGO || data.code || data.matricule || data.A || data.columnA || data.Code;
+        retrievedPhone = data.TELEFONO || data.telephone || data.phone || data.G || data.columnG;
+        retrievedGender = data.SEXO || data.sexe || data.gender || data.E || data.columnE;
+        retrievedAge = data.EDAD || data.age || data.F || data.columnF;
+      }
+
+      if (retrievedName) {
+        // Process gender: H -> homme, M/F -> femme
+        let mappedGender: 'homme' | 'femme' = 'homme';
+        if (retrievedGender) {
+          const g = String(retrievedGender).toUpperCase();
+          if (g === 'M' || g === 'F' || g === 'FEMME' || g === 'MUJER' || g === 'FEMENINO') {
+            mappedGender = 'femme';
+          }
+        }
+
+        setFormData(prev => ({
+          ...prev,
+          nom: String(retrievedName),
+          matricule: retrievedCode ? String(retrievedCode) : prev.matricule,
+          telephone: retrievedPhone ? String(retrievedPhone) : prev.telephone,
+          sexe: mappedGender,
+          age: retrievedAge ? parseInt(String(retrievedAge)) : prev.age,
+          yearOfBirth: retrievedAge ? new Date().getFullYear() - parseInt(String(retrievedAge)) : prev.yearOfBirth
+        }));
+        setAutoFilledWorker(`${retrievedName} (Base externe)`);
+        setExternalFields({
+          nom: true,
+          matricule: !!retrievedCode,
+          telephone: !!retrievedPhone,
+          sexe: !!retrievedGender,
+          age: !!retrievedAge
+        });
+
+        toast({
+          title: "Données récupérées",
+          description: `Informations de ${retrievedName} importées depuis la base externe.`,
+        });
       }
     } catch (err) {
       console.error('External lookup error:', err);
