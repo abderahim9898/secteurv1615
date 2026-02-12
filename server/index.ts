@@ -42,8 +42,9 @@ export function createServer() {
   // Telegram configuration test endpoint
   app.get("/api/telegram/test", async (_req, res) => {
     try {
-      const botToken = process.env.TELEGRAM_BOT_TOKEN;
-      const chatId = process.env.TELEGRAM_CHAT_ID;
+      // Hardcoded Telegram credentials
+      const botToken = '7561853556:AAElzI6FYzNb6yNUV6EA_Bnzkec2hUrcP70';
+      const chatId = '-1003819764874';
 
       console.log('🧪 Testing Telegram configuration...');
       console.log('Available environment variables with TELEGRAM:',
