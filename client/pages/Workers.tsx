@@ -144,6 +144,7 @@ import WorkerImport from '@/components/WorkerImport';
 import { WorkerConflictModal } from '@/components/WorkerConflictModal';
 import { createTestNotification, debugNotificationSystem } from '@/utils/notificationTest';
 import { runCrossFarmNotificationTest } from '@/utils/testCrossFarmNotifications';
+import { notifyWorkerJoined, notifyWorkerLeft } from '@/utils/telegramNotifications';
 
 export default function Workers() {
   const { user, isSuperAdmin, isUser } = useAuth();
@@ -1299,6 +1300,19 @@ export default function Workers() {
           // Send notification about exit date addition - this could help resolve conflicts
           await sendExitDateNotification(editingWorker, formData.dateSortie, formData.motif);
 
+          // Send Telegram notification for worker departure
+          try {
+            console.log('📤 Sending Telegram notification for worker departure...');
+            const result = await notifyWorkerLeft(editingWorker.nom, formData.motif, allWorkers);
+            if (result.success) {
+              console.log('✅ Telegram notification sent for worker departure');
+            } else {
+              console.warn('⚠️ Failed to send Telegram notification for departure:', result.error);
+            }
+          } catch (telegramError) {
+            console.warn('⚠️ Telegram notification error (non-blocking):', telegramError);
+          }
+
           // Update work history to close the current period
           if (!entryDateChanged) {
             updatedHistory = [...(editingWorker.workHistory || [])];
@@ -1534,6 +1548,19 @@ export default function Workers() {
           console.log(`✅ New worker notification sent to ${superAdmins.length} superadmin(s)`);
         } catch (notificationError) {
           console.error('❌ Failed to send new worker notification:', notificationError);
+        }
+
+        // Send Telegram notification for new worker
+        try {
+          console.log('📤 Sending Telegram notification for new worker...');
+          const result = await notifyWorkerJoined(formData.nom, allWorkers);
+          if (result.success) {
+            console.log('✅ Telegram notification sent for new worker');
+          } else {
+            console.warn('⚠️ Failed to send Telegram notification:', result.error);
+          }
+        } catch (telegramError) {
+          console.warn('⚠️ Telegram notification error (non-blocking):', telegramError);
         }
       }
 
