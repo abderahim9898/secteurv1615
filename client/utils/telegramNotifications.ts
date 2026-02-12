@@ -151,8 +151,8 @@ export const createWorkerLeftMessage = (
   daysWorked?: number
 ): string => {
   const reasonText = reason && reason !== 'none' ? `\n<b>Motif:</b> ${reason}` : '';
-  const telephoneText = telephone ? `\n<b>Téléphone:</b> ${telephone}` : '';
-  const daysText = daysWorked !== undefined && daysWorked >= 0 ? `\n<b>Jours travaillés:</b> ${daysWorked}` : '';
+  const telephoneText = telephone ? `\n<b>Téléphone:</b> +2126${telephone}` : '';
+  const daysText = daysWorked !== undefined && daysWorked >= 0 ? `\n<b>Jours travaillés:</b> ${daysWorked} jr` : '';
 
   return `
 <b>🚪 Travailleur parti</b>
