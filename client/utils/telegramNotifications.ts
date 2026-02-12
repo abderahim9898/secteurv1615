@@ -68,77 +68,129 @@ export const sendTelegramNotification = async (message: string): Promise<{ succe
 /**
  * Create a formatted message for a new worker joining
  * @param workerName Name of the new worker
- * @param totalActive Total number of active workers
- * @param maleCount Number of male workers
- * @param femaleCount Number of female workers
+ * @param matricule Worker matricule/ID
+ * @param farmName Name of the farm
+ * @param farmTotalActive Total active workers in this farm
+ * @param farmMaleCount Male workers in this farm
+ * @param farmFemaleCount Female workers in this farm
+ * @param globalTotalActive Total active workers across all farms
+ * @param globalMaleCount Total male workers across all farms
+ * @param globalFemaleCount Total female workers across all farms
  * @returns HTML-formatted message
  */
 export const createWorkerJoinedMessage = (
   workerName: string,
-  totalActive: number,
-  maleCount: number,
-  femaleCount: number
+  matricule: string,
+  farmName: string,
+  farmTotalActive: number,
+  farmMaleCount: number,
+  farmFemaleCount: number,
+  globalTotalActive: number,
+  globalMaleCount: number,
+  globalFemaleCount: number
 ): string => {
   return `
 <b>✅ Nouveau travailleur ajouté</b>
 
 <b>Nom:</b> ${workerName}
+<b>Matricule:</b> ${matricule}
+<b>Ferme:</b> ${farmName}
 
-<b>📊 Statistiques actuelles:</b>
-• Total actifs: <b>${totalActive}</b>
-• Hommes: <b>${maleCount}</b>
-• Femmes: <b>${femaleCount}</b>
+<b>📊 Statistiques de cette ferme:</b>
+• Total actifs: <b>${farmTotalActive}</b>
+• Hommes: <b>${farmMaleCount}</b>
+• Femmes: <b>${farmFemaleCount}</b>
+
+<b>📊 Statistiques globales (toutes fermes):</b>
+• Total actifs: <b>${globalTotalActive}</b>
+• Hommes: <b>${globalMaleCount}</b>
+• Femmes: <b>${globalFemaleCount}</b>
   `.trim();
 };
 
 /**
  * Create a formatted message for a worker leaving
  * @param workerName Name of the worker who left
+ * @param matricule Worker's matricule/ID
+ * @param farmName Name of the farm
  * @param reason Reason for leaving (optional)
- * @param totalActive Total number of active workers now
- * @param maleCount Number of male workers now
- * @param femaleCount Number of female workers now
+ * @param farmTotalActive Total active workers in this farm now
+ * @param farmMaleCount Male workers in this farm now
+ * @param farmFemaleCount Female workers in this farm now
+ * @param globalTotalActive Total active workers across all farms now
+ * @param globalMaleCount Total male workers across all farms now
+ * @param globalFemaleCount Total female workers across all farms now
  * @returns HTML-formatted message
  */
 export const createWorkerLeftMessage = (
   workerName: string,
+  matricule: string,
+  farmName: string,
   reason: string | null,
-  totalActive: number,
-  maleCount: number,
-  femaleCount: number
+  farmTotalActive: number,
+  farmMaleCount: number,
+  farmFemaleCount: number,
+  globalTotalActive: number,
+  globalMaleCount: number,
+  globalFemaleCount: number
 ): string => {
   const reasonText = reason && reason !== 'none' ? `\n<b>Motif:</b> ${reason}` : '';
-  
+
   return `
 <b>🚪 Travailleur parti</b>
 
-<b>Nom:</b> ${workerName}${reasonText}
+<b>Nom:</b> ${workerName}
+<b>Matricule:</b> ${matricule}
+<b>Ferme:</b> ${farmName}${reasonText}
 
-<b>📊 Statistiques actuelles:</b>
-• Total actifs: <b>${totalActive}</b>
-• Hommes: <b>${maleCount}</b>
-• Femmes: <b>${femaleCount}</b>
+<b>📊 Statistiques de cette ferme:</b>
+• Total actifs: <b>${farmTotalActive}</b>
+• Hommes: <b>${farmMaleCount}</b>
+• Femmes: <b>${farmFemaleCount}</b>
+
+<b>📊 Statistiques globales (toutes fermes):</b>
+• Total actifs: <b>${globalTotalActive}</b>
+• Hommes: <b>${globalMaleCount}</b>
+• Femmes: <b>${globalFemaleCount}</b>
   `.trim();
 };
 
 /**
  * Send a telegram notification for a new worker
  * @param workerName Name of the new worker
+ * @param workerMatricule Worker's matricule/ID
+ * @param farmName Name of the farm
+ * @param farmId ID of the farm
  * @param allWorkers All workers to calculate statistics from
+ * @returns Promise with success status
  */
 export const notifyWorkerJoined = async (
   workerName: string,
+  workerMatricule: string,
+  farmName: string,
+  farmId: string,
   allWorkers: Worker[]
 ): Promise<{ success: boolean; error?: string }> => {
-  const activeWorkers = allWorkers.filter(w => w.statut === 'actif');
-  const maleCount = activeWorkers.filter(w => w.sexe === 'homme').length;
-  const femaleCount = activeWorkers.filter(w => w.sexe === 'femme').length;
+  // Global statistics
+  const globalActiveWorkers = allWorkers.filter(w => w.statut === 'actif');
+  const globalMaleCount = globalActiveWorkers.filter(w => w.sexe === 'homme').length;
+  const globalFemaleCount = globalActiveWorkers.filter(w => w.sexe === 'femme').length;
+
+  // Farm-specific statistics
+  const farmWorkers = allWorkers.filter(w => w.fermeId === farmId && w.statut === 'actif');
+  const farmMaleCount = farmWorkers.filter(w => w.sexe === 'homme').length;
+  const farmFemaleCount = farmWorkers.filter(w => w.sexe === 'femme').length;
 
   const message = createWorkerJoinedMessage(
     workerName,
-    activeWorkers.length,
-    maleCount,
-    femaleCount
+    workerMatricule,
+    farmName,
+    farmWorkers.length,
+    farmMaleCount,
+    farmFemaleCount,
+    globalActiveWorkers.length,
+    globalMaleCount,
+    globalFemaleCount
   );
 
   return sendTelegramNotification(message);
@@ -147,24 +199,42 @@ export const notifyWorkerJoined = async (
 /**
  * Send a telegram notification for a worker leaving
  * @param workerName Name of the worker who left
+ * @param workerMatricule Worker's matricule/ID
+ * @param farmName Name of the farm
+ * @param farmId ID of the farm
  * @param reason Reason for leaving
  * @param allWorkers All workers to calculate statistics from
+ * @returns Promise with success status
  */
 export const notifyWorkerLeft = async (
   workerName: string,
+  workerMatricule: string,
+  farmName: string,
+  farmId: string,
   reason: string | null,
   allWorkers: Worker[]
 ): Promise<{ success: boolean; error?: string }> => {
-  const activeWorkers = allWorkers.filter(w => w.statut === 'actif');
-  const maleCount = activeWorkers.filter(w => w.sexe === 'homme').length;
-  const femaleCount = activeWorkers.filter(w => w.sexe === 'femme').length;
+  // Global statistics
+  const globalActiveWorkers = allWorkers.filter(w => w.statut === 'actif');
+  const globalMaleCount = globalActiveWorkers.filter(w => w.sexe === 'homme').length;
+  const globalFemaleCount = globalActiveWorkers.filter(w => w.sexe === 'femme').length;
+
+  // Farm-specific statistics
+  const farmWorkers = allWorkers.filter(w => w.fermeId === farmId && w.statut === 'actif');
+  const farmMaleCount = farmWorkers.filter(w => w.sexe === 'homme').length;
+  const farmFemaleCount = farmWorkers.filter(w => w.sexe === 'femme').length;
 
   const message = createWorkerLeftMessage(
     workerName,
+    workerMatricule,
+    farmName,
     reason,
-    activeWorkers.length,
-    maleCount,
-    femaleCount
+    farmWorkers.length,
+    farmMaleCount,
+    farmFemaleCount,
+    globalActiveWorkers.length,
+    globalMaleCount,
+    globalFemaleCount
   );
 
   return sendTelegramNotification(message);

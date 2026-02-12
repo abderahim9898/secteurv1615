@@ -1304,7 +1304,17 @@ export default function Workers() {
           try {
             console.log('📤 Sending Telegram notification for worker departure...');
             // Use updated allWorkers which now excludes the departing worker since we marked them inactive
-            const result = await notifyWorkerLeft(editingWorker.nom, formData.motif, allWorkers);
+            const departingFarm = fermes.find(f => f.id === editingWorker.fermeId);
+            const departingFarmName = departingFarm?.nom || 'Ferme inconnue';
+
+            const result = await notifyWorkerLeft(
+              editingWorker.nom,
+              editingWorker.matricule || 'N/A',
+              departingFarmName,
+              editingWorker.fermeId,
+              formData.motif,
+              allWorkers
+            );
             if (result.success) {
               console.log('✅ Telegram notification sent for worker departure');
             } else {
@@ -1560,7 +1570,16 @@ export default function Workers() {
           console.log('📤 Sending Telegram notification for new worker...');
           // Include the newly added worker in the calculation
           const updatedWorkers = [...allWorkers, { ...formData, id: newWorkerId, statut: 'actif' } as Worker];
-          const result = await notifyWorkerJoined(formData.nom, updatedWorkers);
+          const currentFarm = fermes.find(f => f.id === formData.fermeId);
+          const farmName = currentFarm?.nom || 'Ferme inconnue';
+
+          const result = await notifyWorkerJoined(
+            formData.nom,
+            formData.matricule || 'N/A',
+            farmName,
+            formData.fermeId,
+            updatedWorkers
+          );
           if (result.success) {
             console.log('✅ Telegram notification sent for new worker');
           } else {
