@@ -8,7 +8,8 @@ import { Worker } from '@shared/types';
 export const sendTelegramNotification = async (message: string): Promise<{ success: boolean; error?: string }> => {
   try {
     console.log('📤 Sending Telegram notification...');
-    
+    console.log(`📝 Message content: ${message.substring(0, 100)}...`);
+
     const response = await fetch('/api/telegram/notify', {
       method: 'POST',
       headers: {
@@ -22,17 +23,41 @@ export const sendTelegramNotification = async (message: string): Promise<{ succe
     const data = await response.json();
 
     if (!response.ok) {
-      console.error('❌ Failed to send Telegram notification:', data);
+      console.error('❌ Failed to send Telegram notification');
+      console.error('Response Status:', response.status);
+      console.error('Response Data:', JSON.stringify(data, null, 2));
+
+      // Provide more helpful error messages
+      let errorMessage = data.error || 'Failed to send notification';
+      if (data.details) {
+        // Telegram API error response
+        const telegramError = data.details;
+        if (telegramError.error_code === 400) {
+          errorMessage = `Telegram Error: Invalid request - check bot token and chat ID (${telegramError.description || 'Bad Request'})`;
+        } else if (telegramError.error_code === 401) {
+          errorMessage = `Telegram Error: Unauthorized - invalid bot token`;
+        } else if (telegramError.error_code === 404) {
+          errorMessage = `Telegram Error: Chat not found - check chat ID (${telegramError.description || 'Not Found'})`;
+        } else {
+          errorMessage = `Telegram Error ${telegramError.error_code}: ${telegramError.description || 'Unknown error'}`;
+        }
+      }
+
       return {
         success: false,
-        error: data.error || 'Failed to send notification'
+        error: errorMessage
       };
     }
 
     console.log('✅ Telegram notification sent successfully');
+    console.log(`📨 Message ID: ${data.messageId}`);
     return { success: true };
   } catch (error: any) {
-    console.error('❌ Error sending Telegram notification:', error);
+    console.error('❌ Error sending Telegram notification');
+    console.error('Error Type:', error.name);
+    console.error('Error Message:', error.message);
+    console.error('Full Error:', error);
+
     return {
       success: false,
       error: error.message || 'Unknown error occurred'

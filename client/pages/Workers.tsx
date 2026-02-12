@@ -1303,14 +1303,19 @@ export default function Workers() {
           // Send Telegram notification for worker departure
           try {
             console.log('📤 Sending Telegram notification for worker departure...');
+            // Use updated allWorkers which now excludes the departing worker since we marked them inactive
             const result = await notifyWorkerLeft(editingWorker.nom, formData.motif, allWorkers);
             if (result.success) {
               console.log('✅ Telegram notification sent for worker departure');
             } else {
               console.warn('⚠️ Failed to send Telegram notification for departure:', result.error);
+              console.error('📊 Telegram error details:', result.error);
             }
           } catch (telegramError) {
             console.warn('⚠️ Telegram notification error (non-blocking):', telegramError);
+            if (telegramError instanceof Error) {
+              console.error('Error details:', telegramError.message);
+            }
           }
 
           // Update work history to close the current period
@@ -1553,7 +1558,9 @@ export default function Workers() {
         // Send Telegram notification for new worker
         try {
           console.log('📤 Sending Telegram notification for new worker...');
-          const result = await notifyWorkerJoined(formData.nom, allWorkers);
+          // Include the newly added worker in the calculation
+          const updatedWorkers = [...allWorkers, { ...formData, id: newWorkerId, statut: 'actif' } as Worker];
+          const result = await notifyWorkerJoined(formData.nom, updatedWorkers);
           if (result.success) {
             console.log('✅ Telegram notification sent for new worker');
           } else {
