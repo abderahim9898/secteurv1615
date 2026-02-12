@@ -216,6 +216,7 @@ export const notifyWorkerJoined = async (
  * @param farmId ID of the farm
  * @param reason Reason for leaving
  * @param allWorkers All workers to calculate statistics from
+ * @param departingWorkerId ID of the worker who is leaving (to exclude from count)
  * @returns Promise with success status
  */
 export const notifyWorkerLeft = async (
@@ -224,15 +225,20 @@ export const notifyWorkerLeft = async (
   farmName: string,
   farmId: string,
   reason: string | null,
-  allWorkers: Worker[]
+  allWorkers: Worker[],
+  departingWorkerId?: string
 ): Promise<{ success: boolean; error?: string }> => {
-  // Global statistics
-  const globalActiveWorkers = allWorkers.filter(w => w.statut === 'actif');
+  // Global statistics - exclude the departing worker
+  const globalActiveWorkers = allWorkers.filter(w =>
+    w.statut === 'actif' && w.id !== departingWorkerId
+  );
   const globalMaleCount = globalActiveWorkers.filter(w => w.sexe === 'homme').length;
   const globalFemaleCount = globalActiveWorkers.filter(w => w.sexe === 'femme').length;
 
-  // Farm-specific statistics
-  const farmWorkers = allWorkers.filter(w => w.fermeId === farmId && w.statut === 'actif');
+  // Farm-specific statistics - exclude the departing worker
+  const farmWorkers = allWorkers.filter(w =>
+    w.fermeId === farmId && w.statut === 'actif' && w.id !== departingWorkerId
+  );
   const farmMaleCount = farmWorkers.filter(w => w.sexe === 'homme').length;
   const farmFemaleCount = farmWorkers.filter(w => w.sexe === 'femme').length;
 

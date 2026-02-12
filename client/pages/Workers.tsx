@@ -1313,7 +1313,8 @@ export default function Workers() {
               departingFarmName,
               editingWorker.fermeId,
               formData.motif,
-              allWorkers
+              allWorkers,
+              editingWorker.id
             );
             if (result.success) {
               console.log('✅ Telegram notification sent for worker departure');
