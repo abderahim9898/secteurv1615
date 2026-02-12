@@ -126,6 +126,8 @@ export const createWorkerJoinedMessage = (
  * @param matricule Worker's matricule/ID
  * @param farmName Name of the farm
  * @param reason Reason for leaving (optional)
+ * @param telephone Worker's telephone number (optional)
+ * @param daysWorked Number of days worked (optional)
  * @param farmTotalActive Total active workers in this farm now
  * @param farmMaleCount Male workers in this farm now
  * @param farmFemaleCount Female workers in this farm now
@@ -144,16 +146,20 @@ export const createWorkerLeftMessage = (
   farmFemaleCount: number,
   globalTotalActive: number,
   globalMaleCount: number,
-  globalFemaleCount: number
+  globalFemaleCount: number,
+  telephone?: string,
+  daysWorked?: number
 ): string => {
   const reasonText = reason && reason !== 'none' ? `\n<b>Motif:</b> ${reason}` : '';
+  const telephoneText = telephone ? `\n<b>Téléphone:</b> ${telephone}` : '';
+  const daysText = daysWorked !== undefined && daysWorked >= 0 ? `\n<b>Jours travaillés:</b> ${daysWorked}` : '';
 
   return `
 <b>🚪 Travailleur parti</b>
 
 <b>Nom:</b> ${workerName}
 <b>Matricule:</b> ${matricule}
-<b>Ferme:</b> ${farmName}${reasonText}
+<b>Ferme:</b> ${farmName}${reasonText}${telephoneText}${daysText}
 
 <b>📊 Statistiques de cette ferme:</b>
 • Total actifs: <b>${farmTotalActive}</b>
@@ -217,6 +223,8 @@ export const notifyWorkerJoined = async (
  * @param reason Reason for leaving
  * @param allWorkers All workers to calculate statistics from
  * @param departingWorkerId ID of the worker who is leaving (to exclude from count)
+ * @param telephone Worker's telephone number (optional)
+ * @param daysWorked Number of days worked (optional)
  * @returns Promise with success status
  */
 export const notifyWorkerLeft = async (
@@ -226,7 +234,9 @@ export const notifyWorkerLeft = async (
   farmId: string,
   reason: string | null,
   allWorkers: Worker[],
-  departingWorkerId?: string
+  departingWorkerId?: string,
+  telephone?: string,
+  daysWorked?: number
 ): Promise<{ success: boolean; error?: string }> => {
   // Global statistics - exclude the departing worker
   const globalActiveWorkers = allWorkers.filter(w =>
@@ -252,7 +262,9 @@ export const notifyWorkerLeft = async (
     farmFemaleCount,
     globalActiveWorkers.length,
     globalMaleCount,
-    globalFemaleCount
+    globalFemaleCount,
+    telephone,
+    daysWorked
   );
 
   return sendTelegramNotification(message);

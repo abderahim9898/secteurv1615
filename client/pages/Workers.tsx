@@ -1307,6 +1307,15 @@ export default function Workers() {
             const departingFarm = fermes.find(f => f.id === editingWorker.fermeId);
             const departingFarmName = departingFarm?.nom || 'Ferme inconnue';
 
+            // Calculate days worked
+            let daysWorked = 0;
+            if (editingWorker.dateEntree && formData.dateSortie) {
+              const entryDate = new Date(editingWorker.dateEntree);
+              const exitDate = new Date(formData.dateSortie);
+              const timeDifference = exitDate.getTime() - entryDate.getTime();
+              daysWorked = Math.floor(timeDifference / (1000 * 60 * 60 * 24)) + 1; // +1 to include both entry and exit days
+            }
+
             const result = await notifyWorkerLeft(
               editingWorker.nom,
               editingWorker.matricule || 'N/A',
@@ -1314,7 +1323,9 @@ export default function Workers() {
               editingWorker.fermeId,
               formData.motif,
               allWorkers,
-              editingWorker.id
+              editingWorker.id,
+              editingWorker.telephone || undefined,
+              daysWorked
             );
             if (result.success) {
               console.log('✅ Telegram notification sent for worker departure');
