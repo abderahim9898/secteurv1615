@@ -3,7 +3,22 @@ import express from "express";
 import cors from "cors";
 import { handleDemo } from "./routes/demo";
 import { handleTelegramNotification } from "./routes/telegram";
+import dotenv from "dotenv";
 
+// Load environment variables from .env.local (must be before other code)
+const envResult = dotenv.config({ path: '.env.local' });
+
+// Log environment configuration
+console.log('🔧 Server Configuration:');
+if (envResult.error) {
+  console.warn('⚠️ .env.local not found, trying .env fallback');
+  dotenv.config({ path: '.env' });
+}
+console.log('TELEGRAM_BOT_TOKEN configured:', !!process.env.TELEGRAM_BOT_TOKEN);
+console.log('TELEGRAM_BOT_TOKEN value (first 20 chars):', process.env.TELEGRAM_BOT_TOKEN?.substring(0, 20) || 'NOT SET');
+console.log('TELEGRAM_CHAT_ID configured:', !!process.env.TELEGRAM_CHAT_ID);
+console.log('TELEGRAM_CHAT_ID value:', process.env.TELEGRAM_CHAT_ID || 'NOT SET');
+console.log('NODE_ENV:', process.env.NODE_ENV || 'development');
 
 export function createServer() {
   const app = express();
@@ -31,21 +46,30 @@ export function createServer() {
       const chatId = process.env.TELEGRAM_CHAT_ID;
 
       console.log('🧪 Testing Telegram configuration...');
+      console.log('Available environment variables with TELEGRAM:',
+        Object.keys(process.env)
+          .filter(k => k.includes('TELEGRAM'))
+          .map(k => ({ key: k, value: process.env[k]?.substring(0, 20) + '...' }))
+      );
 
       const checks: any = {
         botTokenConfigured: !!botToken,
         chatIdConfigured: !!chatId,
         botTokenLength: botToken ? botToken.length : 0,
+        botTokenPreview: botToken ? botToken.substring(0, 10) + '...' : 'NOT SET',
         chatId: chatId || 'NOT CONFIGURED',
-        timestamp: new Date().toISOString()
+        timestamp: new Date().toISOString(),
+        allTelegramVars: Object.keys(process.env).filter(k => k.includes('TELEGRAM'))
       };
 
       if (!botToken || !chatId) {
         console.error('❌ Telegram credentials missing');
+        console.error('Details:', checks);
         return res.status(400).json({
           success: false,
           message: 'Telegram credentials not configured',
-          checks
+          checks,
+          hint: 'Make sure .env.local exists in project root with TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID'
         });
       }
 

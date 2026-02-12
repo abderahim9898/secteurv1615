@@ -13,16 +13,26 @@ export const handleTelegramNotification: RequestHandler = async (req, res) => {
     const botToken = process.env.TELEGRAM_BOT_TOKEN;
     const chatId = process.env.TELEGRAM_CHAT_ID;
 
+    console.log('🔍 Checking Telegram credentials...');
+    console.log('botToken present:', !!botToken);
+    console.log('chatId present:', !!chatId);
+    console.log('botToken type:', typeof botToken);
+    console.log('chatId type:', typeof chatId);
+    console.log('botToken length:', botToken?.length || 0);
+    console.log('chatId value:', chatId);
+
     if (!botToken || !chatId) {
       console.error('❌ Telegram credentials not configured');
-      console.error('Bot Token:', botToken ? '✓ Present' : '✗ Missing');
-      console.error('Chat ID:', chatId ? '✓ Present' : '✗ Missing');
-      res.status(500).json({ 
+      console.error('Bot Token:', botToken ? `✓ Present (${botToken.length} chars)` : '✗ Missing');
+      console.error('Chat ID:', chatId ? `✓ Present (${chatId})` : '✗ Missing');
+      console.error('❌ Available env vars:', Object.keys(process.env).filter(k => k.includes('TELEGRAM')));
+      res.status(500).json({
         error: 'Telegram bot not configured',
         success: false,
         details: {
           botToken: !!botToken,
-          chatId: !!chatId
+          chatId: !!chatId,
+          envVarsWithTelegram: Object.keys(process.env).filter(k => k.includes('TELEGRAM')).map(k => ({ key: k, present: !!process.env[k] }))
         }
       });
       return;
