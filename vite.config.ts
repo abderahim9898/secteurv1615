@@ -36,8 +36,15 @@ function expressPlugin(): Plugin {
     configureServer(server) {
       const app = createServer();
 
-      // Add Express app as middleware to Vite dev server
-      server.middlewares.use(app);
+      // Use pre middleware to ensure it intercepts requests before Vite's own handlers
+      server.middlewares.use((req, res, next) => {
+        // Only route /api requests through Express
+        if (req.url.startsWith('/api/')) {
+          app(req, res, next);
+        } else {
+          next();
+        }
+      });
     },
   };
 }

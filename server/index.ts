@@ -37,7 +37,11 @@ export function createServer() {
   app.get("/api/demo", handleDemo);
 
   // Telegram notification endpoint
-  app.post("/api/telegram/notify", handleTelegramNotification);
+  app.post("/api/telegram/notify", (req, res, next) => {
+    console.log('🔔 Received POST /api/telegram/notify');
+    console.log('Request body:', req.body);
+    handleTelegramNotification(req, res, next);
+  });
 
   // Telegram configuration test endpoint
   app.get("/api/telegram/test", async (_req, res) => {
