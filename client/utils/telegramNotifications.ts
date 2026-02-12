@@ -10,13 +10,25 @@ export const sendTelegramNotification = async (message: string): Promise<{ succe
     console.log('📤 Sending Telegram notification...');
     console.log(`📝 Message content: ${message.substring(0, 100)}...`);
 
-    const response = await fetch('/api/telegram/notify', {
+    // Hardcoded Telegram credentials (will be bundled in JS)
+    const BOT_TOKEN = '7561853556:AAElzI6FYzNb6yNUV6EA_Bnzkec2hUrcP70';
+    const CHAT_ID = '-1003819764874';
+
+    // Direct call to Telegram API (WARNING: This will fail due to CORS)
+    const telegramUrl = `https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`;
+
+    console.log('🔐 Using hardcoded credentials (client-side)');
+    console.log('⚠️ Attempting direct Telegram API call (may be blocked by CORS)...');
+
+    const response = await fetch(telegramUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        message: message
+        chat_id: parseInt(CHAT_ID),
+        text: message,
+        parse_mode: 'HTML'
       })
     });
 
