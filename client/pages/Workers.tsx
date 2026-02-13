@@ -144,7 +144,7 @@ import WorkerImport from '@/components/WorkerImport';
 import { WorkerConflictModal } from '@/components/WorkerConflictModal';
 import { createTestNotification, debugNotificationSystem } from '@/utils/notificationTest';
 import { runCrossFarmNotificationTest } from '@/utils/testCrossFarmNotifications';
-import { notifyWorkerJoined, notifyWorkerLeft } from '@/utils/telegramNotifications';
+import { notifyWorkerJoined, notifyWorkerLeft, notifyWorkerReactivated } from '@/utils/telegramNotifications';
 
 export default function Workers() {
   const { user, isSuperAdmin, isUser } = useAuth();
@@ -1382,6 +1382,50 @@ export default function Workers() {
         } else {
           // If no exit date, ensure status remains actif (unless manually changed)
           updateData.statut = formData.statut || 'actif';
+
+          // Check if this is a reactivation (worker was inactive and is now active)
+          const wasInactive = editingWorker.statut === 'inactif';
+          const isNowActive = updateData.statut === 'actif';
+          const hadExitDate = !!editingWorker.dateSortie;
+
+          if (wasInactive && isNowActive && hadExitDate) {
+            // Worker is being reactivated - clear exit date and send Telegram notification
+            console.log('🔄 Worker reactivation detected - clearing exit date');
+            updateData.dateSortie = null;
+
+            try {
+              console.log('📤 Sending Telegram notification for worker reactivation...');
+              // Include the reactivated worker in the calculation
+              const updatedWorkers = allWorkers.map(w =>
+                w.id === editingWorker.id ? { ...editingWorker, statut: 'actif', dateSortie: null } : w
+              );
+
+              const reactivatingFarm = fermes.find(f => f.id === editingWorker.fermeId);
+              const reactivatingFarmName = reactivatingFarm?.nom || 'Ferme inconnue';
+
+              const result = await notifyWorkerReactivated(
+                editingWorker.nom,
+                editingWorker.matricule || 'N/A',
+                reactivatingFarmName,
+                editingWorker.fermeId,
+                updatedWorkers,
+                editingWorker.dateEntree,
+                editingWorker.telephone || undefined,
+                formData.chambre || editingWorker.chambre
+              );
+
+              if (result.success) {
+                console.log('✅ Telegram notification sent for worker reactivation');
+              } else {
+                console.warn('⚠️ Failed to send Telegram notification for reactivation:', result.error);
+              }
+            } catch (telegramError) {
+              console.warn('⚠️ Telegram notification error (non-blocking):', telegramError);
+              if (telegramError instanceof Error) {
+                console.error('Error details:', telegramError.message);
+              }
+            }
+          }
         }
 
         if (formData.motif && formData.motif !== 'none') {

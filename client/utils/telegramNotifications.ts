@@ -237,6 +237,109 @@ export const notifyWorkerJoined = async (
 };
 
 /**
+ * Create a formatted message for a worker being reactivated
+ * @param workerName Name of the worker
+ * @param matricule Worker's matricule/ID
+ * @param farmName Name of the farm
+ * @param dateEntree Re-entry date (optional)
+ * @param farmTotalActive Total active workers in this farm now
+ * @param farmMaleCount Male workers in this farm now
+ * @param farmFemaleCount Female workers in this farm now
+ * @param globalTotalActive Total active workers across all farms now
+ * @param globalMaleCount Total male workers across all farms now
+ * @param globalFemaleCount Total female workers across all farms now
+ * @param telephone Phone number (optional)
+ * @param chambre Chamber number (optional)
+ * @returns HTML-formatted message
+ */
+export const createWorkerReactivatedMessage = (
+  workerName: string,
+  matricule: string,
+  farmName: string,
+  farmTotalActive: number,
+  farmMaleCount: number,
+  farmFemaleCount: number,
+  globalTotalActive: number,
+  globalMaleCount: number,
+  globalFemaleCount: number,
+  dateEntree?: string,
+  telephone?: string,
+  chambre?: string
+): string => {
+  const dateText = dateEntree ? `<b>Date de retour:</b> ${dateEntree}\n` : '';
+  const phoneText = telephone ? `\n<b>Téléphone:</b> ${telephone}` : '';
+  const chambreText = chambre ? `\n<b>Chambre:</b> ${chambre}` : '';
+
+  return `
+<b>🔄 Travailleur réactivé</b>
+
+${dateText}<b>Nom:</b> ${workerName}
+<b>Matricule:</b> ${matricule}
+<b>Ferme:</b> ${farmName}${phoneText}${chambreText}
+
+<b>📊 Statistiques de cette ferme:</b>
+• Total actifs: <b>${farmTotalActive}</b>
+• Hommes: <b>${farmMaleCount}</b>
+• Femmes: <b>${farmFemaleCount}</b>
+
+<b>📊 Statistiques globales (toutes fermes):</b>
+• Total actifs: <b>${globalTotalActive}</b>
+• Hommes: <b>${globalMaleCount}</b>
+• Femmes: <b>${globalFemaleCount}</b>
+  `.trim();
+};
+
+/**
+ * Send a telegram notification for a worker being reactivated
+ * @param workerName Name of the worker
+ * @param workerMatricule Worker's matricule/ID
+ * @param farmName Name of the farm
+ * @param farmId ID of the farm
+ * @param allWorkers All workers to calculate statistics from
+ * @param dateEntree Re-entry date (optional)
+ * @param telephone Phone number (optional)
+ * @param chambre Chamber number (optional)
+ * @returns Promise with success status
+ */
+export const notifyWorkerReactivated = async (
+  workerName: string,
+  workerMatricule: string,
+  farmName: string,
+  farmId: string,
+  allWorkers: Worker[],
+  dateEntree?: string,
+  telephone?: string,
+  chambre?: string
+): Promise<{ success: boolean; error?: string }> => {
+  // Global statistics (including the reactivated worker now counted as active)
+  const globalActiveWorkers = allWorkers.filter(w => w.statut === 'actif');
+  const globalMaleCount = globalActiveWorkers.filter(w => w.sexe === 'homme').length;
+  const globalFemaleCount = globalActiveWorkers.filter(w => w.sexe === 'femme').length;
+
+  // Farm-specific statistics (including the reactivated worker)
+  const farmWorkers = allWorkers.filter(w => w.fermeId === farmId && w.statut === 'actif');
+  const farmMaleCount = farmWorkers.filter(w => w.sexe === 'homme').length;
+  const farmFemaleCount = farmWorkers.filter(w => w.sexe === 'femme').length;
+
+  const message = createWorkerReactivatedMessage(
+    workerName,
+    workerMatricule,
+    farmName,
+    farmWorkers.length,
+    farmMaleCount,
+    farmFemaleCount,
+    globalActiveWorkers.length,
+    globalMaleCount,
+    globalFemaleCount,
+    dateEntree,
+    telephone,
+    chambre
+  );
+
+  return sendTelegramNotification(message);
+};
+
+/**
  * Send a telegram notification for a worker leaving
  * @param workerName Name of the worker who left
  * @param workerMatricule Worker's matricule/ID
