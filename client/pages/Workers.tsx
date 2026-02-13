@@ -1768,6 +1768,40 @@ export default function Workers() {
         await addWorkerToRoom(existingWorkerByCIN.id, reactivationData);
       }
 
+      // Send Telegram notification for worker reactivation
+      try {
+        console.log('📤 Sending Telegram notification for worker reactivation...');
+        // Include the reactivated worker in the calculation
+        const updatedWorkers = allWorkers.map(w =>
+          w.id === existingWorkerByCIN.id ? { ...existingWorkerByCIN, ...reactivationData } : w
+        );
+
+        const reactivatingFarm = fermes.find(f => f.id === reactivationData.fermeId);
+        const reactivatingFarmName = reactivatingFarm?.nom || 'Ferme inconnue';
+
+        const result = await notifyWorkerReactivated(
+          existingWorkerByCIN.nom,
+          existingWorkerByCIN.matricule || 'N/A',
+          reactivatingFarmName,
+          reactivationData.fermeId,
+          updatedWorkers,
+          selectedEntryDate,
+          existingWorkerByCIN.telephone || undefined,
+          formData.chambre
+        );
+
+        if (result.success) {
+          console.log('✅ Telegram notification sent for worker reactivation');
+        } else {
+          console.warn('⚠️ Failed to send Telegram notification for reactivation:', result.error);
+        }
+      } catch (telegramError) {
+        console.warn('⚠️ Telegram notification error (non-blocking):', telegramError);
+        if (telegramError instanceof Error) {
+          console.error('Error details:', telegramError.message);
+        }
+      }
+
       // Close modal and reset form
       setReactivationModal({ isOpen: false, existingWorker: null, formData: null });
       setFormData({
