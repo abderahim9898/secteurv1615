@@ -1326,7 +1326,8 @@ export default function Workers() {
               editingWorker.id,
               editingWorker.telephone || undefined,
               daysWorked,
-              formData.dateSortie
+              formData.dateSortie,
+              editingWorker.workHistory
             );
             if (result.success) {
               console.log('✅ Telegram notification sent for worker departure');
@@ -1411,7 +1412,8 @@ export default function Workers() {
                 updatedWorkers,
                 editingWorker.dateEntree,
                 editingWorker.telephone || undefined,
-                formData.chambre || editingWorker.chambre
+                formData.chambre || editingWorker.chambre,
+                editingWorker.workHistory
               );
 
               if (result.success) {
@@ -1626,7 +1628,19 @@ export default function Workers() {
         try {
           console.log('📤 Sending Telegram notification for new worker...');
           // Include the newly added worker in the calculation
-          const updatedWorkers = [...allWorkers, { ...formData, id: newWorkerId, statut: 'actif' } as Worker];
+          const newWorkerWithHistory = {
+            ...formData,
+            id: newWorkerId,
+            statut: 'actif',
+            workHistory: [{
+              id: `history_${Date.now()}`,
+              dateEntree: formData.dateEntree,
+              chambre: formData.chambre,
+              secteur: formData.secteur,
+              fermeId: formData.fermeId
+            }]
+          } as Worker;
+          const updatedWorkers = [...allWorkers, newWorkerWithHistory];
           const currentFarm = fermes.find(f => f.id === formData.fermeId);
           const farmName = currentFarm?.nom || 'Ferme inconnue';
 
@@ -1638,7 +1652,8 @@ export default function Workers() {
             updatedWorkers,
             formData.dateEntree,
             formData.telephone,
-            formData.chambre
+            formData.chambre,
+            newWorkerWithHistory.workHistory
           );
           if (result.success) {
             console.log('✅ Telegram notification sent for new worker');
@@ -1787,7 +1802,8 @@ export default function Workers() {
           updatedWorkers,
           selectedEntryDate,
           existingWorkerByCIN.telephone || undefined,
-          formData.chambre
+          formData.chambre,
+          reactivationData.workHistory
         );
 
         if (result.success) {

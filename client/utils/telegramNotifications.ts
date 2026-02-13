@@ -91,6 +91,8 @@ export const sendTelegramNotification = async (message: string): Promise<{ succe
  * @param dateEntree Entry date (optional)
  * @param telephone Phone number (optional)
  * @param chambre Chamber number (optional)
+ * @param totalDaysSpent Total days spent in residence (optional)
+ * @param periodCount Number of work periods (optional)
  * @returns HTML-formatted message
  */
 export const createWorkerJoinedMessage = (
@@ -105,18 +107,22 @@ export const createWorkerJoinedMessage = (
   globalFemaleCount: number,
   dateEntree?: string,
   telephone?: string,
-  chambre?: string
+  chambre?: string,
+  totalDaysSpent?: number,
+  periodCount?: number
 ): string => {
   const dateText = dateEntree ? `<b>Date d'entrée:</b> ${dateEntree}\n` : '';
   const phoneText = telephone ? `\n<b>Téléphone:</b> ${telephone}` : '';
   const chambreText = chambre ? `\n<b>Chambre:</b> ${chambre}` : '';
+  const daysText = totalDaysSpent !== undefined && totalDaysSpent > 0 ? `\n<b>Jours au résidence:</b> <b>${totalDaysSpent}</b>` : '';
+  const periodText = periodCount !== undefined && periodCount > 0 ? `\n<b>Périodes de travail:</b> <b>${periodCount}</b>` : '';
 
   return `
 <b>✅ Nouveau travailleur ajouté</b>
 
 ${dateText}<b>Nom:</b> ${workerName}
 <b>Matricule:</b> ${matricule}
-<b>Ferme:</b> ${farmName}${phoneText}${chambreText}
+<b>Ferme:</b> ${farmName}${phoneText}${chambreText}${daysText}${periodText}
 
 <b>📊 Statistiques de cette ferme:</b>
 • Total actifs: <b>${farmTotalActive}</b>
@@ -145,6 +151,8 @@ ${dateText}<b>Nom:</b> ${workerName}
  * @param telephone Worker's telephone number (optional)
  * @param daysWorked Number of days worked (optional)
  * @param dateSortie Exit date (optional)
+ * @param totalDaysSpent Total days spent in residence (optional)
+ * @param periodCount Number of work periods (optional)
  * @returns HTML-formatted message
  */
 export const createWorkerLeftMessage = (
@@ -160,19 +168,23 @@ export const createWorkerLeftMessage = (
   globalFemaleCount: number,
   telephone?: string,
   daysWorked?: number,
-  dateSortie?: string
+  dateSortie?: string,
+  totalDaysSpent?: number,
+  periodCount?: number
 ): string => {
   const reasonText = reason && reason !== 'none' ? `\n<b>Motif:</b> ${reason}` : '';
   const telephoneText = telephone ? `\n<b>Téléphone:</b> ${telephone}` : '';
   const daysText = daysWorked !== undefined && daysWorked >= 0 ? `\n<b>Jours travaillés:</b> ${daysWorked}` : '';
   const dateText = dateSortie ? `\n<b>Date de sortie:</b> ${dateSortie}` : '';
+  const totalDaysText = totalDaysSpent !== undefined && totalDaysSpent > 0 ? `\n<b>Jours au résidence:</b> <b>${totalDaysSpent}</b>` : '';
+  const periodText = periodCount !== undefined && periodCount > 0 ? `\n<b>Périodes de travail:</b> <b>${periodCount}</b>` : '';
 
   return `
 <b>🚪 Travailleur parti</b>
 
 <b>Nom:</b> ${workerName}
 <b>Matricule:</b> ${matricule}
-<b>Ferme:</b> ${farmName}${reasonText}${telephoneText}${daysText}${dateText}
+<b>Ferme:</b> ${farmName}${reasonText}${telephoneText}${daysText}${dateText}${totalDaysText}${periodText}
 
 <b>📊 Statistiques de cette ferme:</b>
 • Total actifs: <b>${farmTotalActive}</b>
@@ -196,6 +208,7 @@ export const createWorkerLeftMessage = (
  * @param dateEntree Entry date (optional)
  * @param telephone Phone number (optional)
  * @param chambre Chamber number (optional)
+ * @param workHistory Work history for calculating days and periods (optional)
  * @returns Promise with success status
  */
 export const notifyWorkerJoined = async (
@@ -206,7 +219,8 @@ export const notifyWorkerJoined = async (
   allWorkers: Worker[],
   dateEntree?: string,
   telephone?: string,
-  chambre?: string
+  chambre?: string,
+  workHistory?: any[]
 ): Promise<{ success: boolean; error?: string }> => {
   // Global statistics
   const globalActiveWorkers = allWorkers.filter(w => w.statut === 'actif');
@@ -217,6 +231,28 @@ export const notifyWorkerJoined = async (
   const farmWorkers = allWorkers.filter(w => w.fermeId === farmId && w.statut === 'actif');
   const farmMaleCount = farmWorkers.filter(w => w.sexe === 'homme').length;
   const farmFemaleCount = farmWorkers.filter(w => w.sexe === 'femme').length;
+
+  // Calculate total days and period count
+  let totalDaysSpent = 0;
+  const periodCount = workHistory?.length || 0;
+
+  if (workHistory && workHistory.length > 0) {
+    totalDaysSpent = workHistory.reduce((sum: number, period: any) => {
+      if (period.dateEntree && period.dateSortie) {
+        const entryDate = new Date(period.dateEntree);
+        const exitDate = new Date(period.dateSortie);
+        const days = Math.floor((exitDate.getTime() - entryDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+        return sum + days;
+      } else if (period.dateEntree && !period.dateSortie) {
+        // Currently active period - calculate days to today
+        const entryDate = new Date(period.dateEntree);
+        const today = new Date();
+        const days = Math.floor((today.getTime() - entryDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+        return sum + days;
+      }
+      return sum;
+    }, 0);
+  }
 
   const message = createWorkerJoinedMessage(
     workerName,
@@ -230,7 +266,9 @@ export const notifyWorkerJoined = async (
     globalFemaleCount,
     dateEntree,
     telephone,
-    chambre
+    chambre,
+    totalDaysSpent,
+    periodCount
   );
 
   return sendTelegramNotification(message);
@@ -250,6 +288,8 @@ export const notifyWorkerJoined = async (
  * @param globalFemaleCount Total female workers across all farms now
  * @param telephone Phone number (optional)
  * @param chambre Chamber number (optional)
+ * @param totalDaysSpent Total days spent in residence (optional)
+ * @param periodCount Number of work periods (optional)
  * @returns HTML-formatted message
  */
 export const createWorkerReactivatedMessage = (
@@ -264,18 +304,22 @@ export const createWorkerReactivatedMessage = (
   globalFemaleCount: number,
   dateEntree?: string,
   telephone?: string,
-  chambre?: string
+  chambre?: string,
+  totalDaysSpent?: number,
+  periodCount?: number
 ): string => {
   const dateText = dateEntree ? `<b>Date de retour:</b> ${dateEntree}\n` : '';
   const phoneText = telephone ? `\n<b>Téléphone:</b> ${telephone}` : '';
   const chambreText = chambre ? `\n<b>Chambre:</b> ${chambre}` : '';
+  const daysText = totalDaysSpent !== undefined && totalDaysSpent > 0 ? `\n<b>Jours au résidence:</b> <b>${totalDaysSpent}</b>` : '';
+  const periodText = periodCount !== undefined && periodCount > 0 ? `\n<b>Périodes de travail:</b> <b>${periodCount}</b>` : '';
 
   return `
 <b>🔄 Travailleur réactivé</b>
 
 ${dateText}<b>Nom:</b> ${workerName}
 <b>Matricule:</b> ${matricule}
-<b>Ferme:</b> ${farmName}${phoneText}${chambreText}
+<b>Ferme:</b> ${farmName}${phoneText}${chambreText}${daysText}${periodText}
 
 <b>📊 Statistiques de cette ferme:</b>
 • Total actifs: <b>${farmTotalActive}</b>
@@ -299,6 +343,7 @@ ${dateText}<b>Nom:</b> ${workerName}
  * @param dateEntree Re-entry date (optional)
  * @param telephone Phone number (optional)
  * @param chambre Chamber number (optional)
+ * @param workHistory Work history for calculating days and periods (optional)
  * @returns Promise with success status
  */
 export const notifyWorkerReactivated = async (
@@ -309,7 +354,8 @@ export const notifyWorkerReactivated = async (
   allWorkers: Worker[],
   dateEntree?: string,
   telephone?: string,
-  chambre?: string
+  chambre?: string,
+  workHistory?: any[]
 ): Promise<{ success: boolean; error?: string }> => {
   // Global statistics (including the reactivated worker now counted as active)
   const globalActiveWorkers = allWorkers.filter(w => w.statut === 'actif');
@@ -320,6 +366,28 @@ export const notifyWorkerReactivated = async (
   const farmWorkers = allWorkers.filter(w => w.fermeId === farmId && w.statut === 'actif');
   const farmMaleCount = farmWorkers.filter(w => w.sexe === 'homme').length;
   const farmFemaleCount = farmWorkers.filter(w => w.sexe === 'femme').length;
+
+  // Calculate total days and period count
+  let totalDaysSpent = 0;
+  const periodCount = workHistory?.length || 0;
+
+  if (workHistory && workHistory.length > 0) {
+    totalDaysSpent = workHistory.reduce((sum: number, period: any) => {
+      if (period.dateEntree && period.dateSortie) {
+        const entryDate = new Date(period.dateEntree);
+        const exitDate = new Date(period.dateSortie);
+        const days = Math.floor((exitDate.getTime() - entryDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+        return sum + days;
+      } else if (period.dateEntree && !period.dateSortie) {
+        // Currently active period - calculate days to today
+        const entryDate = new Date(period.dateEntree);
+        const today = new Date();
+        const days = Math.floor((today.getTime() - entryDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+        return sum + days;
+      }
+      return sum;
+    }, 0);
+  }
 
   const message = createWorkerReactivatedMessage(
     workerName,
@@ -333,7 +401,9 @@ export const notifyWorkerReactivated = async (
     globalFemaleCount,
     dateEntree,
     telephone,
-    chambre
+    chambre,
+    totalDaysSpent,
+    periodCount
   );
 
   return sendTelegramNotification(message);
@@ -351,6 +421,7 @@ export const notifyWorkerReactivated = async (
  * @param telephone Worker's telephone number (optional)
  * @param daysWorked Number of days worked (optional)
  * @param dateSortie Exit date (optional)
+ * @param workHistory Work history for calculating days and periods (optional)
  * @returns Promise with success status
  */
 export const notifyWorkerLeft = async (
@@ -363,7 +434,8 @@ export const notifyWorkerLeft = async (
   departingWorkerId?: string,
   telephone?: string,
   daysWorked?: number,
-  dateSortie?: string
+  dateSortie?: string,
+  workHistory?: any[]
 ): Promise<{ success: boolean; error?: string }> => {
   // Global statistics - exclude the departing worker
   const globalActiveWorkers = allWorkers.filter(w =>
@@ -379,6 +451,22 @@ export const notifyWorkerLeft = async (
   const farmMaleCount = farmWorkers.filter(w => w.sexe === 'homme').length;
   const farmFemaleCount = farmWorkers.filter(w => w.sexe === 'femme').length;
 
+  // Calculate total days and period count
+  let totalDaysSpent = 0;
+  const periodCount = workHistory?.length || 0;
+
+  if (workHistory && workHistory.length > 0) {
+    totalDaysSpent = workHistory.reduce((sum: number, period: any) => {
+      if (period.dateEntree && period.dateSortie) {
+        const entryDate = new Date(period.dateEntree);
+        const exitDate = new Date(period.dateSortie);
+        const days = Math.floor((exitDate.getTime() - entryDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+        return sum + days;
+      }
+      return sum;
+    }, 0);
+  }
+
   const message = createWorkerLeftMessage(
     workerName,
     workerMatricule,
@@ -392,7 +480,9 @@ export const notifyWorkerLeft = async (
     globalFemaleCount,
     telephone,
     daysWorked,
-    dateSortie
+    dateSortie,
+    totalDaysSpent,
+    periodCount
   );
 
   return sendTelegramNotification(message);
