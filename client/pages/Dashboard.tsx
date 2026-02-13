@@ -328,6 +328,7 @@ export default function Dashboard() {
       totalOuvriers,
       totalChambres,
       chambresOccupees,
+      totalPlaces,
       placesRestantes,
       ouvriersHommes,
       ouvriersFemmes,
@@ -967,10 +968,10 @@ export default function Dashboard() {
         />
         <StatsCard
           title="Taux d'occupation"
-          value={`${Math.round((stats.chambresOccupees / stats.totalChambres) * 100)}%`}
+          value={`${Math.round(stats.totalPlaces > 0 ? (stats.totalOuvriers / stats.totalPlaces) * 100 : 0)}%`}
           icon={AlertTriangle}
-          description="Occupation actuelle"
-          color={stats.chambresOccupees / stats.totalChambres > 0.8 ? 'red' : 'purple'}
+          description="Occupation actuelle (places occupées / total)"
+          color={stats.totalPlaces > 0 && (stats.totalOuvriers / stats.totalPlaces) > 0.8 ? 'red' : 'purple'}
         />
       </div>
 

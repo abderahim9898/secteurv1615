@@ -58,6 +58,23 @@ const calculateAgeFromDate = (dateNaissance: string): number => {
   return age;
 };
 
+// Function to convert Excel serial date to JavaScript Date
+const excelSerialToDate = (serial: number): Date => {
+  // Excel's epoch is January 0, 1900 (stored as 0)
+  // January 1, 1900 is stored as 1
+  // However, Excel has a leap year bug - it treats 1900 as a leap year (it wasn't)
+  // So dates after Feb 28, 1900 need adjustment
+
+  const excelEpoch = new Date(1900, 0, 0); // December 30, 1899
+  const daysFromEpoch = Math.floor(serial);
+
+  // Adjust for Excel's leap year bug (dates after Feb 29, 1900)
+  const adjustedDays = daysFromEpoch > 59 ? daysFromEpoch - 1 : daysFromEpoch;
+
+  const resultDate = new Date(excelEpoch.getTime() + adjustedDays * 24 * 60 * 60 * 1000);
+  return resultDate;
+};
+
 interface ImportedWorker extends Partial<Worker> {
   rowIndex: number;
   isValid: boolean;
@@ -199,16 +216,37 @@ export const WorkerImport: React.FC<WorkerImportProps> = ({
 
     if (data.dateNaissance) {
       // Use date of birth if available
-      const dateNaissance = String(data.dateNaissance).trim();
-      const birthDate = new Date(dateNaissance);
+      let birthDate: Date | null = null;
+      let dateNaissanceStr = '';
 
-      if (isNaN(birthDate.getTime())) {
-        errors.push('Date de naissance invalide (format: YYYY-MM-DD)');
-        console.log(`❌ Invalid birth date: "${dateNaissance}" for row ${rowIndex}`);
+      // Check if it's an Excel serial date number
+      if (typeof data.dateNaissance === 'number') {
+        const serialNum = data.dateNaissance;
+        // Check if it looks like an Excel serial date (between 1 and 60000)
+        if (serialNum > 0 && serialNum < 60000) {
+          try {
+            birthDate = excelSerialToDate(serialNum);
+            dateNaissanceStr = birthDate.toISOString().split('T')[0];
+            console.log(`✅ Excel serial date converted for row ${rowIndex}: ${serialNum} → ${dateNaissanceStr}`);
+          } catch (e) {
+            console.log(`⚠️ Failed to convert Excel serial date ${serialNum} for row ${rowIndex}`);
+          }
+        }
+      }
+
+      // If Excel serial conversion didn't work, try standard parsing
+      if (!birthDate) {
+        dateNaissanceStr = String(data.dateNaissance).trim();
+        birthDate = new Date(dateNaissanceStr);
+      }
+
+      if (!birthDate || isNaN(birthDate.getTime())) {
+        errors.push('Date de naissance invalide (format: YYYY-MM-DD ou numéro de série Excel)');
+        console.log(`❌ Invalid birth date: "${data.dateNaissance}" for row ${rowIndex}`);
         age = NaN;
       } else {
-        age = calculateAgeFromDate(dateNaissance);
-        worker.dateNaissance = dateNaissance;
+        age = calculateAgeFromDate(dateNaissanceStr);
+        worker.dateNaissance = dateNaissanceStr;
         worker.yearOfBirth = birthDate.getFullYear();
       }
     } else if (data.age) {
@@ -275,28 +313,44 @@ export const WorkerImport: React.FC<WorkerImportProps> = ({
 
     // Validate access date (optional)
     if (data.dateAcces) {
-      const dateAccessStr = String(data.dateAcces).trim();
-
-      // Try to parse different date formats
       let parsedDate: Date | null = null;
 
-      // Check if it's already a valid Date object (from Excel)
-      if (data.dateAcces instanceof Date) {
-        parsedDate = data.dateAcces;
-      } else {
-        // Try different date formats
-        const dateFormats = [
-          dateAccessStr, // As is
-          dateAccessStr.replace(/[\/\\]/g, '-'), // Replace / or \ with -
-          dateAccessStr.replace(/(\d{1,2})[\/\\-](\d{1,2})[\/\\-](\d{4})/, '$3-$2-$1'), // DD/MM/YYYY to YYYY-MM-DD
-          dateAccessStr.replace(/(\d{1,2})[\/\\-](\d{1,2})[\/\\-](\d{2})/, '20$3-$2-$1') // DD/MM/YY to YYYY-MM-DD
-        ];
+      // Check if it's an Excel serial date number
+      if (typeof data.dateAcces === 'number') {
+        const serialNum = data.dateAcces;
+        // Check if it looks like an Excel serial date (between 1 and 60000)
+        if (serialNum > 0 && serialNum < 60000) {
+          try {
+            parsedDate = excelSerialToDate(serialNum);
+            console.log(`✅ Excel serial date converted for access date row ${rowIndex}: ${serialNum} → ${parsedDate.toISOString().split('T')[0]}`);
+          } catch (e) {
+            console.log(`⚠️ Failed to convert Excel serial date ${serialNum} for row ${rowIndex}`);
+          }
+        }
+      }
 
-        for (const format of dateFormats) {
-          const testDate = new Date(format);
-          if (!isNaN(testDate.getTime())) {
-            parsedDate = testDate;
-            break;
+      // If Excel serial conversion didn't work, try standard parsing
+      if (!parsedDate) {
+        const dateAccessStr = String(data.dateAcces).trim();
+
+        // Check if it's already a valid Date object (from Excel)
+        if (data.dateAcces instanceof Date) {
+          parsedDate = data.dateAcces;
+        } else {
+          // Try different date formats
+          const dateFormats = [
+            dateAccessStr, // As is
+            dateAccessStr.replace(/[\/\\]/g, '-'), // Replace / or \ with -
+            dateAccessStr.replace(/(\d{1,2})[\/\\-](\d{1,2})[\/\\-](\d{4})/, '$3-$2-$1'), // DD/MM/YYYY to YYYY-MM-DD
+            dateAccessStr.replace(/(\d{1,2})[\/\\-](\d{1,2})[\/\\-](\d{2})/, '20$3-$2-$1') // DD/MM/YY to YYYY-MM-DD
+          ];
+
+          for (const format of dateFormats) {
+            const testDate = new Date(format);
+            if (!isNaN(testDate.getTime())) {
+              parsedDate = testDate;
+              break;
+            }
           }
         }
       }
@@ -304,10 +358,10 @@ export const WorkerImport: React.FC<WorkerImportProps> = ({
       if (parsedDate && !isNaN(parsedDate.getTime())) {
         // Format as YYYY-MM-DD
         worker.dateEntree = parsedDate.toISOString().split('T')[0];
-        console.log(`✅ Access date parsed for row ${rowIndex}: ${dateAccessStr} → ${worker.dateEntree}`);
+        console.log(`✅ Access date parsed for row ${rowIndex}: ${data.dateAcces} → ${worker.dateEntree}`);
       } else {
-        warnings.push(`Format de date d'accès invalide: "${dateAccessStr}" - ignoré`);
-        console.log(`⚠️ Invalid access date format for row ${rowIndex}: "${dateAccessStr}"`);
+        warnings.push(`Format de date d'accès invalide: "${data.dateAcces}" - ignoré`);
+        console.log(`⚠️ Invalid access date format for row ${rowIndex}: "${data.dateAcces}"`);
       }
     }
 
@@ -913,7 +967,7 @@ export const WorkerImport: React.FC<WorkerImportProps> = ({
             <strong>Note:</strong> Utilisez "date de naissance" (format YYYY-MM-DD) pour plus de précision que "age"<br />
             <strong>Formats acceptés pour sexe:</strong> homme/femme, h/f, m/f, male/female<br />
             <strong>Format âge:</strong> nombre entre 16 et 70<br />
-            <strong>Format date d'accès:</strong> YYYY-MM-DD, DD/MM/YYYY, ou DD-MM-YYYY<br />
+            <strong>Format date (naissance/accès):</strong> YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY, ou <strong>numéro de série Excel (ex: 46023)</strong><br />
             <strong>Format superviseur:</strong> nom du superviseur (optionnel)<br />
             <strong>EPONGE/LIT:</strong> "oui" ou "non" - allocation automatique selon le stock disponible<br />
             <strong>⚠️ Important:</strong> Les chambres doivent correspondre au genre (hommes → chambres hommes, femmes → chambres femmes)<br />
@@ -1124,10 +1178,13 @@ export const WorkerImport: React.FC<WorkerImportProps> = ({
                       type="date"
                       value={worker.dateEntree || ''}
                       onChange={(e) => updateWorker(index, 'dateEntree', e.target.value)}
-                      className="w-32"
+                      className="w-32 cursor-pointer"
+                      style={{ cursor: 'pointer' }}
                     />
                   ) : (
-                    worker.dateEntree || '-'
+                    <span onClick={() => toggleEdit(index)} className="cursor-pointer hover:text-blue-600">
+                      {worker.dateEntree || '-'}
+                    </span>
                   )}
                 </TableCell>
                 <TableCell>

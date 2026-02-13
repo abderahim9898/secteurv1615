@@ -144,6 +144,7 @@ import WorkerImport from '@/components/WorkerImport';
 import { WorkerConflictModal } from '@/components/WorkerConflictModal';
 import { createTestNotification, debugNotificationSystem } from '@/utils/notificationTest';
 import { runCrossFarmNotificationTest } from '@/utils/testCrossFarmNotifications';
+import { notifyWorkerJoined, notifyWorkerLeft, notifyWorkerReactivated } from '@/utils/telegramNotifications';
 
 export default function Workers() {
   const { user, isSuperAdmin, isUser } = useAuth();
@@ -1299,6 +1300,48 @@ export default function Workers() {
           // Send notification about exit date addition - this could help resolve conflicts
           await sendExitDateNotification(editingWorker, formData.dateSortie, formData.motif);
 
+          // Send Telegram notification for worker departure
+          try {
+            console.log('📤 Sending Telegram notification for worker departure...');
+            // Use updated allWorkers which now excludes the departing worker since we marked them inactive
+            const departingFarm = fermes.find(f => f.id === editingWorker.fermeId);
+            const departingFarmName = departingFarm?.nom || 'Ferme inconnue';
+
+            // Calculate days worked
+            let daysWorked = 0;
+            if (editingWorker.dateEntree && formData.dateSortie) {
+              const entryDate = new Date(editingWorker.dateEntree);
+              const exitDate = new Date(formData.dateSortie);
+              const timeDifference = exitDate.getTime() - entryDate.getTime();
+              daysWorked = Math.floor(timeDifference / (1000 * 60 * 60 * 24)) + 1; // +1 to include both entry and exit days
+            }
+
+            const result = await notifyWorkerLeft(
+              editingWorker.nom,
+              editingWorker.matricule || 'N/A',
+              departingFarmName,
+              editingWorker.fermeId,
+              formData.motif,
+              allWorkers,
+              editingWorker.id,
+              editingWorker.telephone || undefined,
+              daysWorked,
+              formData.dateSortie,
+              editingWorker.workHistory
+            );
+            if (result.success) {
+              console.log('✅ Telegram notification sent for worker departure');
+            } else {
+              console.warn('⚠️ Failed to send Telegram notification for departure:', result.error);
+              console.error('📊 Telegram error details:', result.error);
+            }
+          } catch (telegramError) {
+            console.warn('⚠️ Telegram notification error (non-blocking):', telegramError);
+            if (telegramError instanceof Error) {
+              console.error('Error details:', telegramError.message);
+            }
+          }
+
           // Update work history to close the current period
           if (!entryDateChanged) {
             updatedHistory = [...(editingWorker.workHistory || [])];
@@ -1340,6 +1383,51 @@ export default function Workers() {
         } else {
           // If no exit date, ensure status remains actif (unless manually changed)
           updateData.statut = formData.statut || 'actif';
+
+          // Check if this is a reactivation (worker was inactive and is now active)
+          const wasInactive = editingWorker.statut === 'inactif';
+          const isNowActive = updateData.statut === 'actif';
+          const hadExitDate = !!editingWorker.dateSortie;
+
+          if (wasInactive && isNowActive && hadExitDate) {
+            // Worker is being reactivated - clear exit date and send Telegram notification
+            console.log('🔄 Worker reactivation detected - clearing exit date');
+            updateData.dateSortie = null;
+
+            try {
+              console.log('📤 Sending Telegram notification for worker reactivation...');
+              // Include the reactivated worker in the calculation
+              const updatedWorkers = allWorkers.map(w =>
+                w.id === editingWorker.id ? { ...editingWorker, statut: 'actif', dateSortie: null } : w
+              );
+
+              const reactivatingFarm = fermes.find(f => f.id === editingWorker.fermeId);
+              const reactivatingFarmName = reactivatingFarm?.nom || 'Ferme inconnue';
+
+              const result = await notifyWorkerReactivated(
+                editingWorker.nom,
+                editingWorker.matricule || 'N/A',
+                reactivatingFarmName,
+                editingWorker.fermeId,
+                updatedWorkers,
+                editingWorker.dateEntree,
+                editingWorker.telephone || undefined,
+                formData.chambre || editingWorker.chambre,
+                editingWorker.workHistory
+              );
+
+              if (result.success) {
+                console.log('✅ Telegram notification sent for worker reactivation');
+              } else {
+                console.warn('⚠️ Failed to send Telegram notification for reactivation:', result.error);
+              }
+            } catch (telegramError) {
+              console.warn('⚠️ Telegram notification error (non-blocking):', telegramError);
+              if (telegramError instanceof Error) {
+                console.error('Error details:', telegramError.message);
+              }
+            }
+          }
         }
 
         if (formData.motif && formData.motif !== 'none') {
@@ -1535,6 +1623,46 @@ export default function Workers() {
         } catch (notificationError) {
           console.error('❌ Failed to send new worker notification:', notificationError);
         }
+
+        // Send Telegram notification for new worker
+        try {
+          console.log('📤 Sending Telegram notification for new worker...');
+          // Include the newly added worker in the calculation
+          const newWorkerWithHistory = {
+            ...formData,
+            id: newWorkerId,
+            statut: 'actif',
+            workHistory: [{
+              id: `history_${Date.now()}`,
+              dateEntree: formData.dateEntree,
+              chambre: formData.chambre,
+              secteur: formData.secteur,
+              fermeId: formData.fermeId
+            }]
+          } as Worker;
+          const updatedWorkers = [...allWorkers, newWorkerWithHistory];
+          const currentFarm = fermes.find(f => f.id === formData.fermeId);
+          const farmName = currentFarm?.nom || 'Ferme inconnue';
+
+          const result = await notifyWorkerJoined(
+            formData.nom,
+            formData.matricule || 'N/A',
+            farmName,
+            formData.fermeId,
+            updatedWorkers,
+            formData.dateEntree,
+            formData.telephone,
+            formData.chambre,
+            newWorkerWithHistory.workHistory
+          );
+          if (result.success) {
+            console.log('✅ Telegram notification sent for new worker');
+          } else {
+            console.warn('⚠️ Failed to send Telegram notification:', result.error);
+          }
+        } catch (telegramError) {
+          console.warn('⚠️ Telegram notification error (non-blocking):', telegramError);
+        }
       }
 
       // Reset form
@@ -1653,6 +1781,41 @@ export default function Workers() {
       // Add to room if assigned
       if (formData.chambre && formData.statut === 'actif') {
         await addWorkerToRoom(existingWorkerByCIN.id, reactivationData);
+      }
+
+      // Send Telegram notification for worker reactivation
+      try {
+        console.log('📤 Sending Telegram notification for worker reactivation...');
+        // Include the reactivated worker in the calculation
+        const updatedWorkers = allWorkers.map(w =>
+          w.id === existingWorkerByCIN.id ? { ...existingWorkerByCIN, ...reactivationData } : w
+        );
+
+        const reactivatingFarm = fermes.find(f => f.id === reactivationData.fermeId);
+        const reactivatingFarmName = reactivatingFarm?.nom || 'Ferme inconnue';
+
+        const result = await notifyWorkerReactivated(
+          existingWorkerByCIN.nom,
+          existingWorkerByCIN.matricule || 'N/A',
+          reactivatingFarmName,
+          reactivationData.fermeId,
+          updatedWorkers,
+          selectedEntryDate,
+          existingWorkerByCIN.telephone || undefined,
+          formData.chambre,
+          reactivationData.workHistory
+        );
+
+        if (result.success) {
+          console.log('✅ Telegram notification sent for worker reactivation');
+        } else {
+          console.warn('⚠️ Failed to send Telegram notification for reactivation:', result.error);
+        }
+      } catch (telegramError) {
+        console.warn('⚠️ Telegram notification error (non-blocking):', telegramError);
+        if (telegramError instanceof Error) {
+          console.error('Error details:', telegramError.message);
+        }
       }
 
       // Close modal and reset form
@@ -3947,7 +4110,8 @@ export default function Workers() {
                       max={new Date(new Date().setFullYear(new Date().getFullYear() - 18)).toISOString().split('T')[0]}
                       min="1950-01-01"
                       required
-                      className={externalFields.dateNaissance ? 'border-green-200 bg-green-50/30' : ''}
+                      className={`cursor-pointer ${externalFields.dateNaissance ? 'border-green-200 bg-green-50/30' : ''}`}
+                      style={{ cursor: 'text' }}
                     />
                     <p className="text-xs text-gray-500">Âge calculé: {formData.age} ans</p>
                   </div>
@@ -4122,7 +4286,7 @@ export default function Workers() {
                     )}
                   </Label>
                   <div className="relative">
-                    <Calendar className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
+                    <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
                     <Input
                       id="dateEntree"
                       type="date"
@@ -4131,7 +4295,8 @@ export default function Workers() {
                         setFormData(prev => ({ ...prev, dateEntree: e.target.value }));
                         if (externalFields.dateEntree) setExternalFields(prev => ({ ...prev, dateEntree: false }));
                       }}
-                      className={`pl-10 ${externalFields.dateEntree ? 'border-green-200 bg-green-50/30' : ''}`}
+                      className={`pl-10 cursor-pointer ${externalFields.dateEntree ? 'border-green-200 bg-green-50/30' : ''}`}
+                      style={{ cursor: 'text' }}
                       required
                     />
                   </div>
@@ -4153,7 +4318,7 @@ export default function Workers() {
                       <div className="space-y-2">
                         <Label htmlFor="dateSortie">Date de sortie (optionnel)</Label>
                         <div className="relative">
-                          <Calendar className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
+                          <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
                           <Input
                             id="dateSortie"
                             type="date"
@@ -4167,7 +4332,8 @@ export default function Workers() {
                                 statut: newDateSortie ? 'inactif' : 'actif'
                               }));
                             }}
-                            className="pl-10"
+                            className="pl-10 cursor-pointer"
+                            style={{ cursor: 'text' }}
                             min={formData.dateEntree}
                             max={new Date().toISOString().split('T')[0]}
                           />
