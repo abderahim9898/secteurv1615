@@ -122,7 +122,7 @@ export const createWorkerJoinedMessage = (
 
 ${dateText}<b>Nom:</b> ${workerName}
 <b>Matricule:</b> ${matricule}
-<b>Ferme:</b> ${farmName}${phoneText}${chambreText}${daysText}${periodText}
+<b>Ferme:</b> ${farmName}${phoneText}${chambreText}
 
 <b>📊 Statistiques de cette ferme:</b>
 • Total actifs: <b>${farmTotalActive}</b>
