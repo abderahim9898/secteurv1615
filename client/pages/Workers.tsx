@@ -1325,7 +1325,8 @@ export default function Workers() {
               allWorkers,
               editingWorker.id,
               editingWorker.telephone || undefined,
-              daysWorked
+              daysWorked,
+              formData.dateSortie
             );
             if (result.success) {
               console.log('✅ Telegram notification sent for worker departure');
@@ -1590,7 +1591,8 @@ export default function Workers() {
             formData.matricule || 'N/A',
             farmName,
             formData.fermeId,
-            updatedWorkers
+            updatedWorkers,
+            formData.dateEntree
           );
           if (result.success) {
             console.log('✅ Telegram notification sent for new worker');
