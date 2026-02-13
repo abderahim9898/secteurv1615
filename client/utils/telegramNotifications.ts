@@ -103,14 +103,14 @@ export const createWorkerJoinedMessage = (
   globalFemaleCount: number,
   dateEntree?: string
 ): string => {
-  const dateText = dateEntree ? `\n<b>Date d'entrée:</b> ${dateEntree}` : '';
+  const dateText = dateEntree ? `<b>Date d'entrée:</b> ${dateEntree}\n` : '';
 
   return `
 <b>✅ Nouveau travailleur ajouté</b>
 
-<b>Nom:</b> ${workerName}
+${dateText}<b>Nom:</b> ${workerName}
 <b>Matricule:</b> ${matricule}
-<b>Ferme:</b> ${farmName}${dateText}
+<b>Ferme:</b> ${farmName}
 
 <b>📊 Statistiques de cette ferme:</b>
 • Total actifs: <b>${farmTotalActive}</b>
