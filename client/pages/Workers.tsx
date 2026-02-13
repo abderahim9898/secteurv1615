@@ -1592,7 +1592,9 @@ export default function Workers() {
             farmName,
             formData.fermeId,
             updatedWorkers,
-            formData.dateEntree
+            formData.dateEntree,
+            formData.telephone,
+            formData.chambre
           );
           if (result.success) {
             console.log('✅ Telegram notification sent for new worker');

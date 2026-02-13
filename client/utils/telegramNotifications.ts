@@ -82,13 +82,15 @@ export const sendTelegramNotification = async (message: string): Promise<{ succe
  * @param workerName Name of the new worker
  * @param matricule Worker matricule/ID
  * @param farmName Name of the farm
- * @param dateEntree Entry date (optional)
  * @param farmTotalActive Total active workers in this farm
  * @param farmMaleCount Male workers in this farm
  * @param farmFemaleCount Female workers in this farm
  * @param globalTotalActive Total active workers across all farms
  * @param globalMaleCount Total male workers across all farms
  * @param globalFemaleCount Total female workers across all farms
+ * @param dateEntree Entry date (optional)
+ * @param telephone Phone number (optional)
+ * @param chambre Chamber number (optional)
  * @returns HTML-formatted message
  */
 export const createWorkerJoinedMessage = (
@@ -101,16 +103,20 @@ export const createWorkerJoinedMessage = (
   globalTotalActive: number,
   globalMaleCount: number,
   globalFemaleCount: number,
-  dateEntree?: string
+  dateEntree?: string,
+  telephone?: string,
+  chambre?: string
 ): string => {
   const dateText = dateEntree ? `<b>Date d'entrée:</b> ${dateEntree}\n` : '';
+  const phoneText = telephone ? `\n<b>Téléphone:</b> ${telephone}` : '';
+  const chambreText = chambre ? `\n<b>Chambre:</b> ${chambre}` : '';
 
   return `
 <b>✅ Nouveau travailleur ajouté</b>
 
 ${dateText}<b>Nom:</b> ${workerName}
 <b>Matricule:</b> ${matricule}
-<b>Ferme:</b> ${farmName}
+<b>Ferme:</b> ${farmName}${phoneText}${chambreText}
 
 <b>📊 Statistiques de cette ferme:</b>
 • Total actifs: <b>${farmTotalActive}</b>
@@ -188,6 +194,8 @@ export const createWorkerLeftMessage = (
  * @param farmId ID of the farm
  * @param allWorkers All workers to calculate statistics from
  * @param dateEntree Entry date (optional)
+ * @param telephone Phone number (optional)
+ * @param chambre Chamber number (optional)
  * @returns Promise with success status
  */
 export const notifyWorkerJoined = async (
@@ -196,7 +204,9 @@ export const notifyWorkerJoined = async (
   farmName: string,
   farmId: string,
   allWorkers: Worker[],
-  dateEntree?: string
+  dateEntree?: string,
+  telephone?: string,
+  chambre?: string
 ): Promise<{ success: boolean; error?: string }> => {
   // Global statistics
   const globalActiveWorkers = allWorkers.filter(w => w.statut === 'actif');
@@ -218,7 +228,9 @@ export const notifyWorkerJoined = async (
     globalActiveWorkers.length,
     globalMaleCount,
     globalFemaleCount,
-    dateEntree
+    dateEntree,
+    telephone,
+    chambre
   );
 
   return sendTelegramNotification(message);
